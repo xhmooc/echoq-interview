@@ -1,4 +1,22 @@
-# 应声面试 · EchoQ-Interview
+<p align="center">
+  <img src="build/icon.png" width="96" height="96" alt="EchoQ Interview" />
+</p>
+
+<h1 align="center">应声面试 · EchoQ-Interview</h1>
+
+<p align="center">
+  Windows 桌面面试 / 笔试助手：听清面试官的问题，给出可以直接说出口的回答。
+</p>
+
+<p align="center">
+  <a href="https://github.com/xhmooc/echoq-interview/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview?label=release" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6" alt="Windows" />
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-22c993" alt="License" />
+</p>
+
+| 面试模式 | 笔试模式 |
+| --- | --- |
+| ![面试模式](docs/ui/interview.jpg) | ![笔试模式](docs/ui/written.jpg) |
 
 一个 Windows 桌面悬浮窗面试 / 笔试助手：实时听清面试官的问题，自动转成文字，并用大模型流式生成「可以直接说出口」的回答；笔试模式下框选题目截图，识别后生成答案。
 
@@ -11,6 +29,20 @@
 - **可自带 Key（高级，可选）**：大模型、语音识别、笔试视觉识别都可以改用自己接入的 OpenAI 兼容服务；默认仍是官方 / 本机方案，不填 Key 也能直接使用
 
 > 仅用于个人学习与技术面试准备，请在符合当地法律与面试方规定的前提下使用。
+
+## EchoQ 系列
+
+EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
+
+- **应声面试（EchoQ Interview）**：本仓库，面试与笔试助手 · [官网](https://job.echoq.cn/)
+- **应声运营（EchoQ Ops）**：面向小红书等内容平台的内容运营工作台 · [官网](https://ops.echoq.cn/)
+
+两款产品的服务端（账号、计时计费、云端 ASR 与大模型中转、管理后台）均为闭源，不在公开仓库内。
+
+## 下载
+
+- [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest)
+- [官网下载页](https://job.echoq.cn/#download)
 
 ## 文档分工
 
@@ -27,7 +59,7 @@
 
 ### 方式一：直接下载安装包（推荐）
 
-到 [官网下载页](https://job.echoq.cn/#download) 下载：
+到 [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest) 下载（也可以在[官网下载页](https://job.echoq.cn/#download)下载）：
 
 - `yingsheng-<版本>-setup.exe`：安装版，带桌面快捷方式
 - `yingsheng-<版本>-portable.exe`：免安装，双击即用
