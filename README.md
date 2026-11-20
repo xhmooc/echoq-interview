@@ -14,9 +14,9 @@
   <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-22c993" alt="License" />
 </p>
 
-| 面试模式 | 笔试模式 |
+| 面试演示 | 笔试演示 |
 | --- | --- |
-| ![面试模式](docs/ui/interview.jpg) | ![笔试模式](docs/ui/written.jpg) |
+| ![面试演示](docs/ui/interview.gif) | ![笔试演示](docs/ui/written.gif) |
 
 一个 Windows 桌面悬浮窗面试 / 笔试助手：实时听清面试官的问题，自动转成文字，并用大模型流式生成「可以直接说出口」的回答；笔试模式下框选题目截图，识别后生成答案。
 
