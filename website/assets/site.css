@@ -841,7 +841,7 @@ button, input { font: inherit; }
 .step h3 { font-size: 17px; margin-bottom: 8px; }
 .step p { font-size: 13.5px; color: var(--muted); }
 
-/* ---------- 内测说明（原价格位） ---------- */
+/* ---------- 使用说明 ---------- */
 .access-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1682,7 +1682,7 @@ body {
 .dl-info small, .dl-meta { color: rgba(244, 241, 231, .52); }
 .dl-go { color: #7fe3b9; }
 
-/* 免费使用 */
+/* 账号状态 */
 .section-tight { padding: 64px 0; }
 .section-tight .section-head { margin-bottom: 0; }
 .section-tight h2 { font-size: clamp(30px, 4vw, 46px); }

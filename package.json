@@ -1,11 +1,11 @@
 {
   "name": "interview-copilot-pro",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
-  "description": "应声面试（EchoQ Interview）：实时听清面试官的问题，给出可以直接说出口的回答（当前免费）",
+  "description": "应声面试（EchoQ Interview）：实时听清面试官的问题，给出可以直接说出口的回答",
   "main": "main.js",
-  "author": "Interview Copilot",
-  "license": "SEE LICENSE IN LICENSE",
+  "author": "EchoQ",
+  "license": "MIT",
   "scripts": {
     "start": "electron .",
     "check-asr": "node tools/check-asr.js",
