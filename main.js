@@ -318,6 +318,11 @@ function applyUiToWindows(settings) {
   /* 主窗透明度只作用于主窗；悬浮窗有自己的 window.lyrics.opacity，
    * 否则主窗调暗时歌词层也跟着变透明，开会时看不清字。 */
   if (win && !win.isDestroyed()) win.setOpacity(Number(settings.ui.opacity) || 1);
+  if (mini && !mini.isDestroyed()) {
+    mini.setOpacity(miniMode === 'lyrics'
+      ? floatingOpacity(settings)
+      : (Number(settings.ui.opacity) || 1));
+  }
 }
 
 function floatingOpacity(settings) {

@@ -1399,7 +1399,9 @@
       clearInterval(waitTimer);
       if (askInFlight === id) askInFlight = null;
       renderStopBtn(false);
-      if (follow) setRegenLabel(item.status === 'error' || item.status === 'interrupted');
+      /* 按钮文案跟随“当前正在看的题”，后台题结束不能把当前题的「重试」误改回来。 */
+      const shown = questions.find((q) => q.id === activeQid);
+      setRegenLabel(Boolean(shown && (shown.status === 'error' || shown.status === 'interrupted')));
       if (implicitUsage && usageSession && usageSession.implicit
         && !(audio && audio.listening) && appMode !== 'written') {
         await endUsage(true);
