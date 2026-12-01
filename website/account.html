@@ -17,7 +17,7 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <link rel="icon" href="/assets/interview.svg?v=20261120p" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/assets/interview.svg?v=20261120p" />
-  <link rel="stylesheet" href="/assets/site.css?v=20261120p" />
+  <link rel="stylesheet" href="/assets/site.css?v=20261120q" />
 </head>
 <body class="has-dark-hero">
 
@@ -71,6 +71,14 @@
               <input id="password" name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" minlength="6" required />
               <div class="hint" id="password-hint" hidden>注册密码至少 6 位，最长 72 位。</div>
             </div>
+            <div class="field" id="code-field" hidden>
+              <label for="email-code">邮箱验证码</label>
+              <div class="code-row">
+                <input id="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" />
+                <button class="btn btn-ghost" id="send-code-btn" type="button">获取验证码</button>
+              </div>
+              <div class="hint">验证码发送到上方邮箱，10 分钟内有效。</div>
+            </div>
             <button class="btn btn-primary auth-submit" id="auth-submit" type="submit">登录</button>
             <div class="auth-error" id="auth-error"></div>
             <p class="auth-note">登录或注册即表示同意 <a href="/terms.html" style="color:var(--mint-deep)">服务条款</a> 与 <a href="/privacy.html" style="color:var(--mint-deep)">隐私政策</a></p>
@@ -120,6 +128,6 @@
 <div id="toast" style="position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:80;background:#ffffff;border:1px solid rgba(13,168,117,.35);color:#0d1526;padding:11px 18px;border-radius:10px;font-size:13px;transition:opacity .25s,transform .25s;box-shadow:0 18px 44px -20px rgba(15,23,42,.28)"></div>
 
 <script src="/assets/site.js?v=20261120p"></script>
-<script src="/assets/account.js?v=20261120q"></script>
+<script src="/assets/account.js?v=20261120r"></script>
 </body>
 </html>

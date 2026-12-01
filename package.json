@@ -13,7 +13,11 @@
     "predist": "npm run prepare-engine",
     "prepack": "npm run prepare-engine",
     "pack": "electron-builder --win --dir",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "seo:check": "node website/tools/seo-submit.mjs check",
+    "seo:indexnow": "node website/tools/seo-submit.mjs indexnow",
+    "seo:baidu": "node website/tools/seo-submit.mjs baidu",
+    "seo:submit": "node website/tools/seo-submit.mjs all"
   },
   "devDependencies": {
     "electron": "^33.2.0",

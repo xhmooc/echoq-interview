@@ -1,0 +1,17 @@
+{
+  "origin": "https://job.echoq.cn",
+  "sitemap": "/sitemap.xml",
+  "indexnow": {
+    "key": "echoqindexnow2026c4f7a9b2d5e8",
+    "keyLocation": "https://job.echoq.cn/echoqindexnow2026c4f7a9b2d5e8.txt"
+  },
+  "baidu": {
+    "enabled": true,
+    "tokenEnv": "BAIDU_TOKEN"
+  },
+  "google": {
+    "enabled": true,
+    "property": "https://job.echoq.cn/",
+    "serviceAccountFile": "seo/google-service-account.json"
+  }
+}

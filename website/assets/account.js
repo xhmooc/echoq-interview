@@ -9,6 +9,9 @@
   const passwordInput = document.getElementById('password');
   const submitBtn = document.getElementById('auth-submit');
   const passwordHint = document.getElementById('password-hint');
+  const codeField = document.getElementById('code-field');
+  const codeInput = document.getElementById('email-code');
+  const sendCodeBtn = document.getElementById('send-code-btn');
   const tabs = Array.from(document.querySelectorAll('.auth-tab'));
   const emailLabel = document.getElementById('account-email');
   const minutesLabel = document.getElementById('balance-minutes');
@@ -80,6 +83,7 @@
     });
     submitBtn.textContent = next === 'login' ? '登录' : '注册';
     passwordHint.hidden = next === 'login';
+    codeField.hidden = next === 'login';
     passwordInput.autocomplete = next === 'login' ? 'current-password' : 'new-password';
     showError(authError, '');
   }
@@ -144,6 +148,44 @@
     });
   });
 
+  sendCodeBtn.addEventListener('click', async function () {
+    showError(authError, '');
+    const email = emailInput.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showError(authError, '请先填写有效邮箱');
+      emailInput.focus();
+      return;
+    }
+    const label = sendCodeBtn.textContent;
+    sendCodeBtn.disabled = true;
+    sendCodeBtn.textContent = '发送中…';
+    try {
+      const data = await api('/auth/email/send', {
+        method: 'POST',
+        auth: false,
+        body: { email: email, scene: 'register' }
+      });
+      showToast('验证码已发送，请查收邮箱');
+      if (data.dev_code) codeInput.value = data.dev_code;
+      let left = Number(data.resend_in) || 60;
+      sendCodeBtn.textContent = left + 's 后重发';
+      const timer = setInterval(function () {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(timer);
+          sendCodeBtn.disabled = false;
+          sendCodeBtn.textContent = label;
+        } else {
+          sendCodeBtn.textContent = left + 's 后重发';
+        }
+      }, 1000);
+    } catch (err) {
+      sendCodeBtn.disabled = false;
+      sendCodeBtn.textContent = label;
+      showError(authError, err.message);
+    }
+  });
+
   authForm.addEventListener('submit', async function (event) {
     event.preventDefault();
     showError(authError, '');
@@ -151,13 +193,20 @@
     const password = passwordInput.value;
     if (!email) { showError(authError, '请输入邮箱'); return; }
     if (password.length < 6) { showError(authError, '密码至少 6 位'); return; }
+    if (mode === 'register' && !/^\d{6}$/.test(codeInput.value.trim())) {
+      showError(authError, '请输入 6 位邮箱验证码');
+      codeInput.focus();
+      return;
+    }
     submitBtn.disabled = true;
     submitBtn.textContent = mode === 'login' ? '登录中…' : '注册中…';
     try {
+      const body = { email: email, password: password };
+      if (mode === 'register') body.code = codeInput.value.trim();
       const data = await api(mode === 'login' ? '/auth/login' : '/auth/register', {
         method: 'POST',
         auth: false,
-        body: { email: email, password: password }
+        body: body
       });
       setToken(data.token);
       renderAccount(data);

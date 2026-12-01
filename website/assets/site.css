@@ -1159,6 +1159,10 @@ button, input { font: inherit; }
 .redeem-row input { flex: 1; text-transform: uppercase; }
 .redeem-row input::placeholder { text-transform: none; }
 
+.code-row { display: flex; gap: 10px; }
+.code-row input { width: auto; flex: 1; min-width: 0; letter-spacing: 2px; }
+.code-row .btn { white-space: nowrap; }
+
 /* ---------- 法律页 ---------- */
 .legal { padding: 130px 0 90px; }
 .legal .container { max-width: 820px; }
