@@ -51,6 +51,7 @@ const mainApi = {
   authRedeem: (code) => call('auth:redeem', code),
   authLogout: () => call('auth:logout'),
   smsSend: (phone) => call('auth:smsSend', phone),
+  emailSend: (email, scene) => call('auth:emailSend', email, scene),
   smsLogin: (payload) => call('auth:smsLogin', payload),
   changePassword: (payload) => call('auth:changePassword', payload),
   resetPassword: (payload) => call('auth:resetPassword', payload),

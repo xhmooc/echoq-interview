@@ -30,6 +30,8 @@ let cloudUnsupportedUntil = 0;
 /* 启动代数：shutdown/killSync 时递增，用来取消还没执行到 spawn 的启动流程，
  * 否则预热中退出或切换模型时，旧启动会稍后把引擎进程拉起来变成孤儿。 */
 let startEpoch = 0;
+/* 同一次运行内的拉起次数：第一次慢（加载模型），后续异常重启用更短的超时快速失败。 */
+let startAttempts = 0;
 /* 服务端明确表示不接受 Ogg/Opus 后，本次运行就不再尝试，省掉每段一次多余请求。 */
 let opusRejected = false;
 
@@ -118,6 +120,7 @@ function ensureServer() {
   starting = (async () => {
     if (await healthy(base)) {
       ready = true;
+      startAttempts = 0;
       return base;
     }
     if (!available()) {
@@ -188,23 +191,30 @@ function ensureServer() {
       server = null;
       if (code !== 0 && code !== null) {
         lastError = `本地 ASR 进程退出（code ${code}）：${detail.slice(-4).join(' | ').slice(0, 400)}`;
+      } else {
+        lastError = '本地 ASR 进程已退出：请重试，或切换到云端识别';
       }
     });
 
-    const deadline = Date.now() + 180000;
+    /* 分级超时：首次加载模型慢（20–30 秒），给 45 秒；同一会话里再次拉起说明上次异常，
+     * 20 秒还没健康就快速失败，避免用户对着「连接中…」等 3 分钟。 */
+    const attempts = (startAttempts += 1);
+    const waitMs = attempts <= 1 ? 45000 : 20000;
+    const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
       if (cancelled() || server !== child) {
         throw new Error('本地 ASR 已被停止（识别设置已更改），请重新点击「开始听面试官」');
       }
       if (await healthy(base)) {
         ready = true;
+        startAttempts = 0;
         log('本地 ASR 就绪');
         return base;
       }
       // 本地健康检查很轻，250ms 轮询一次，模型一加载完就能立刻进入就绪。
       await new Promise((r) => setTimeout(r, 250));
     }
-    throw new Error('本地 ASR 启动超时');
+    throw new Error(`本地 ASR 启动超时（${Math.round(waitMs / 1000)} 秒内未就绪）：请检查杀毒软件是否拦截 llama-server，或改成本地识别以外的引擎`);
   })();
 
   starting.catch((err) => {
@@ -518,6 +528,7 @@ function prewarm() {
 function shutdown() {
   /* 让还在启动流程里的 ensureServer 感知取消，不再把引擎进程拉起来。 */
   startEpoch += 1;
+  startAttempts = 0;
   const child = server;
   const pending = starting;
   server = null;

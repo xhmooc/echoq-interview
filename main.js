@@ -956,7 +956,7 @@ app.on('before-quit', (event) => {
     console.log('[app] before-quit');
     return;
   }
-  /* 退出路径补结算：最多等 1.2 秒，超时或网络失败照常退出，不能卡住关窗。 */
+  /* 退出路径补结算：客户端已尽力先 stop，这里兜底最多等 4 秒，超时或网络失败照常退出。 */
   usageQuitSettled = true;
   event.preventDefault();
   const sessionId = activeUsage.sessionId;
@@ -972,7 +972,7 @@ app.on('before-quit', (event) => {
   const timer = setTimeout(() => {
     console.warn('[usage] quit settle timeout, continue quit');
     finish();
-  }, 1200);
+  }, 4000);
   console.log('[usage] before-quit stop', sessionId);
   Promise.resolve()
     .then(() => auth.stopUsage(sessionId))
@@ -1045,6 +1045,7 @@ handleIpc('auth:logout', () => {
 
 /* 账号能力：短信登录、改密、找回、邀请、优惠码、导出与注销（后端 1.3.0）。 */
 handleIpc('auth:smsSend', (event, phone) => auth.sendSms(phone));
+handleIpc('auth:emailSend', (event, email, scene) => auth.sendEmailCode(email, scene));
 handleIpc('auth:smsLogin', (event, payload) => {
   cloud.invalidate();
   return auth.smsLogin(payload);
@@ -1156,13 +1157,14 @@ handleIpc('orders:pay', (event, orderNo) => orders.pay(orderNo));
 handleIpc('orders:open', (event, url) => orders.openExternal(url));
 
 handleIpc('usage:start', async () => {
-  /* ASR 还没就绪时先把开始请求排队等待，而不是让用户看到「识别不可用」再手动重试。
-   * 等待失败也继续计时，后续转写会给出明确错误。 */
+  /* ASR 还没就绪时先尝试拉起引擎；失败也要让界面看到原因，而不是静默开始一个听不到字的会话。 */
+  let asrError = '';
   if (config.load().asr.provider === 'llama' && asr.available() && !asr.status().ready) {
     try {
       await asr.ensureServer();
     } catch (err) {
-      console.warn('[usage] ASR 等待就绪失败，继续开始：', err.message);
+      asrError = String((err && err.message) || '本地识别引擎启动失败');
+      console.warn('[usage] ASR 等待就绪失败：', asrError);
     }
   }
   /* 同一次开始计时的重试（断线/响应丢失）必须复用同一个幂等键，避免新建会话顶掉旧的。 */
@@ -1172,7 +1174,7 @@ handleIpc('usage:start', async () => {
     activeUsage = { sessionId: Number(result.session_id), clientId: usageClientId };
     console.log('[usage] start', activeUsage.sessionId, result.resumed ? 'resumed' : 'new');
   }
-  return result;
+  return asrError ? { ...result, asr_error: asrError } : result;
 });
 handleIpc('usage:heartbeat', (event, sessionId) => auth.heartbeatUsage(sessionId));
 handleIpc('usage:stop', async (event, sessionId) => {

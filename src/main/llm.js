@@ -169,11 +169,31 @@ function resolveAccess(llm) {
 /* 官方接入中转发的是 OpenAI 兼容错误体（{ error: { message, type } }），
  * 自己接入的网关多半也是这种结构，统一取 message；按 type 给出能直接照做的提示。 */
 const RELAY_HINTS = {
-  usage_not_started: '官方接入需要先点「开始听面试官」，点开始后才按分钟扣时长',
+  usage_not_started: '本地计时会话已结束：请重新点「开始听面试官」，或直接用「重新生成」按单题结算',
   insufficient_quota: '剩余时长不足，请在账号页兑换时长码后再用',
-  invalid_api_key: '官方接入登录已失效，请在设置 → 大模型中重新登录账号',
+  invalid_api_key: '官方接入登录已失效，请在账号页重新登录',
   relay_disabled: '官方接入暂未开启，请先在设置里改用自己的模型',
 };
+
+/* fetch 抛的是英文 TypeError（fetch failed / terminated），直接抛给用户看不懂。
+ * 按接入方式给出能照做的中文提示，并保留原始信息方便排查。 */
+function networkError(err, llm) {
+  const raw = String((err && err.message) || err || '');
+  const cause = err && err.cause && (err.cause.code || err.cause.message);
+  const official = llm && llm.mode === 'official';
+  const offline = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/i.test(String(cause || raw));
+  const message = official
+    ? (offline
+      ? '连不上官方服务，请检查网络后重试（若刚断网，重新点「开始听面试官」）'
+      : '官方服务连接中断，请检查网络后重试')
+    : (offline
+      ? '连不上你配置的模型接口，请检查接口地址、网络和代理设置'
+      : '模型接口连接中断，请检查网络后重试');
+  const friendly = new Error(message);
+  friendly.network = true;
+  friendly.raw = raw;
+  return friendly;
+}
 
 async function describeError(response) {
   const raw = (await response.text()).slice(0, 500);
@@ -313,6 +333,12 @@ async function streamAnswer(question, opts = {}) {
       stopped.aborted = true;
       throw stopped;
     }
+    if (err && err.network) throw err;
+    /* fetch 层失败：TypeError 且没有 HTTP 状态；业务错误（describeError）保留原文。 */
+    const fetchLevel = err && (err.name === 'TypeError'
+      || /fetch failed|terminated|socket hang up|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT/i.test(String(err.message || '')));
+    if (fetchLevel) throw networkError(err, llm);
+    if (!(err && (err.timeout || err.aborted))) throw err;
     throw err;
   } finally {
     clearTimeout(firstTokenTimer);
@@ -367,7 +393,9 @@ async function solveText(text, opts = {}) {
     return { answer, usage: data.usage || null };
   } catch (err) {
     if (controller.signal.aborted) throw new Error('回答超时，请重试');
-    throw err;
+    const fetchLevel = err && (err.name === 'TypeError'
+      || /fetch failed|terminated|socket hang up|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT/i.test(String(err.message || '')));
+    throw fetchLevel ? networkError(err, settings.llm) : err;
   } finally {
     clearTimeout(timer);
   }

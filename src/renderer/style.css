@@ -352,6 +352,10 @@ body.resizing { user-select: none; }
   display: inline-flex; align-items: center; justify-content: center;
 }
 .qrail-add:hover { background: rgba(52, 211, 153, 0.24); }
+.qrail-add.wide {
+  width: auto; height: 18px; padding: 0 7px;
+  font-size: 11px; letter-spacing: 0.02em;
+}
 body.light .qrail-add { background: #ecfdf5; color: #059669; }
 .qrail-body {
   position: relative;
