@@ -83,7 +83,10 @@
   const STATEMENT_HEAD = /^(我|我们|咱们)/;
   const STATEMENT_QUESTION_MARK = /(吗|呢|什么|如何|怎么|为什么|为何|是否|能不能|可不可以|有没有|多少|多久|问一下|请教|请问)/;
   /* 祈使句白名单：没有「我/我们」主语，直接以动词开头，是典型面试提问。 */
-  const IMPERATIVE_HEAD = /^(请你|请说|请讲|请介绍|请描述|请解释|请分析|请举|请谈|请聊|请说明|说说|讲讲|讲一下|谈谈|聊聊|说一下|介绍一下|解释一下|描述一下|分析一下|举个例子|举例说明|问一下|手写一下)/;
+  const IMPERATIVE_HEAD = /^(?:(?:先|再|接着|然后|接下来){0,2})?(请你|请说|请讲|请介绍|请描述|请解释|请分析|请举|请谈|请聊|请说明|说说|讲讲|讲一下|谈谈|聊聊|说一下|介绍一下|解释一下|描述一下|分析一下|举个例子|举例说明|问一下|手写一下)/;
+  /* 「你先自我介绍一下」「你先再讲一下项目」这类以「你」开头的祈使句：句首是你/你们 + 连接词 + 明确的动作，
+   * 也是典型题目。限定动作形态，避免「你说得很好」这类陈述被误判。 */
+  const YOU_IMPERATIVE = /^(你|你们)(?:(?:先|再|接着|然后|接下来){0,2}(?:能不能|能否|可以|请)?|能不能|能否|可以|请)?(?:自我)?(介绍|说一下|说说|讲讲|谈谈|聊聊|讲一下|描述一下|描述|解释一下|解释|分析一下|分析|举个例子|举例|分享一下|分享)/;
   /* 英文提问：疑问词/祈使句开头，或用问号结尾（问号在 isQuestion 里单独处理）。 */
   const EN_QUESTION = /^(tell|describe|walk|explain|why|how|what|which|who|whom|whose|when|where|can|could|would|should|do|does|did|are|is|was|were|have|has|had|give|share|talk|say|list|name)\b/i;
 
@@ -129,8 +132,8 @@
     if (englishJudgingEnabled() && /\b[a-z]/i.test(probe) && EN_QUESTION.test(probe)) return true;
     /* 面试官自述：以「我/我们」开头且没有明确疑问标记，不再当题目。 */
     if (STATEMENT_HEAD.test(probe) && !STATEMENT_QUESTION_MARK.test(probe)) return false;
-    /* 祈使句白名单：介绍一下你的项目 / 说说你的缺点 → 仍然是题。 */
-    if (IMPERATIVE_HEAD.test(probe)) return true;
+    /* 祈使句白名单：介绍一下你的项目 / 说说你的缺点 / 你先自我介绍一下 → 仍然是题。 */
+    if (IMPERATIVE_HEAD.test(probe) || YOU_IMPERATIVE.test(probe)) return true;
     return QUESTION_WORDS.test(probe);
   }
 
@@ -279,13 +282,15 @@
   }
 
   /* ASR 返回的是整段文本，连读时一段里可能挤了三四道题。
-   * 按句末标点二次切句：一条记录=一句，一个题目=一句。 */
+   * 按句末标点二次切句：一条记录=一句，一个题目=一句。
+   * 中文标点之外也认「字母 + 英文句点 + 空白」，否则中英混说会粘成一句；
+   * 小数点（3.5）前面不是字母，不会被切开。 */
   function splitSentences(text) {
     const raw = String(text || '').trim();
     if (!raw) return [];
     const parts = raw
       .replace(/\r/g, '\n')
-      .split(/(?<=[。！？!?；;])|\n+/)
+      .split(/(?<=[。！？!?；;])|\n+|(?<=[a-zA-Z]\.)\s+/)
       .map((item) => item.trim())
       .filter(Boolean);
     if (parts.length <= 1) return [raw];
