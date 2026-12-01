@@ -171,7 +171,7 @@ function resolveAccess(llm) {
 const RELAY_HINTS = {
   usage_not_started: '本地计时会话已结束：请重新点「开始听面试官」，或直接用「重新生成」按单题结算',
   insufficient_quota: '剩余时长不足，请在账号页兑换时长码后再用',
-  invalid_api_key: '官方接入登录已失效，请在账号页重新登录',
+  invalid_api_key: '账号登录已失效：请在账号页重新登录',
   relay_disabled: '官方接入暂未开启，请先在设置里改用自己的模型',
 };
 
@@ -316,7 +316,14 @@ async function streamAnswer(question, opts = {}) {
       }
     }
 
-    return tidyAnswer(full, oral);
+    const cleaned = tidyAnswer(full, oral);
+    /* 200 但没有任何内容：按失败抛出，让界面显示失败并可重试，不能显示「已完成」。 */
+    if (!cleaned) {
+      const empty = new Error('模型没有返回内容，请点「重试」');
+      empty.code = 'empty_stream';
+      throw empty;
+    }
+    return cleaned;
   } catch (err) {
     if (timedOut) {
       const seconds = Math.round((timedOut === 'first' ? FIRST_TOKEN_MS : ANSWER_TOTAL_MS) / 1000);

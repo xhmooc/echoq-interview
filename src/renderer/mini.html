@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="mini-shell">
+    <div class="float-notice hidden" id="floatNotice"></div>
     <header class="mini-head">
       <div class="mini-brand">
         <span class="dot" id="statusDot"></span>
@@ -35,8 +36,9 @@
     </header>
 
     <div class="mini-meta">
-      <div class="mini-chip balance" id="balanceChip" title="连接状态">
+      <div class="mini-chip balance" id="balanceChip" title="剩余时长">
         <span class="led" id="balanceLed"></span>
+        <span id="balanceText"></span>
       </div>
       <button class="mini-chip" id="btnSource" type="button" title="切换收听来源">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -49,7 +51,7 @@
         <span class="led" id="autoLed"></span>
         <span>自动</span>
       </button>
-      <button class="mini-chip shield" id="btnProtect" type="button" title="防录屏隐身">
+      <button class="mini-chip shield" id="btnProtect" type="button" title="防录屏隐身（降低被普通录屏捕获的概率）">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6l7-3z"></path>
           <path class="shield-check" d="M8.8 12.1l2.1 2.1 4.3-4.3"></path>

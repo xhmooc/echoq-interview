@@ -154,6 +154,8 @@
       const inputDeviceId = String(
         (options && (options.input_device_id || options.inputDeviceId)) || ''
       ).trim();
+      /* 回声消除默认开启（行为不变）；外放时可保持，戴耳机时关掉能保留更多原声细节。 */
+      const aec = !(options && options.aec === false);
 
       let stream;
       if (mode === 'mic') {
@@ -161,7 +163,7 @@
           audio: {
             ...(inputDeviceId ? { deviceId: { exact: inputDeviceId } } : {}),
             channelCount: 1,
-            echoCancellation: true,
+            echoCancellation: aec,
             noiseSuppression: true,
             autoGainControl: true,
           },

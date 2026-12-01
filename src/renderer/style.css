@@ -185,6 +185,15 @@ body.light ::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.28);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.icon-btn.text-btn {
+  width: auto;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.hint-text.err { color: #f87171; }
+.rail-archived { padding: 2px 6px 6px; font-size: 10.5px; line-height: 1.4; }
 .protect-chip { padding: 0 5px; }
 .protect-chip .shield-check { opacity: 0; }
 .protect-chip.on {
@@ -1869,6 +1878,21 @@ body.light .boot-mask { background: #ffffff; color: #94a3b8; }
   stroke-linecap: round;
 }
 .boot-state { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.4px; }
+
+/* 启动失败：配置读不出来时留在本层，给出可点击的重新加载，而不是掉进空白界面。 */
+.boot-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  padding: 0 18px;
+  text-align: center;
+}
+.boot-error-title { font-size: 13px; font-weight: 600; color: #f87171; }
+.boot-error-text { font-size: 11.5px; line-height: 1.6; color: #94a3b8; }
+body.light .boot-error-text { color: #64748b; }
+.boot-error .primary { margin-top: 4px; }
 .boot-dot {
   width: 6px; height: 6px;
   border-radius: 50%;

@@ -33,10 +33,17 @@
         <button class="mode-btn" type="button" data-mode="written">笔试</button>
       </div>
       <div class="win-btns">
-        <button class="home-chip protect-chip" id="btnProtect" type="button" aria-pressed="false" title="防录屏隐身">
+        <button class="home-chip protect-chip" id="btnProtect" type="button" aria-pressed="false" title="防录屏隐身（降低被普通录屏捕获的概率）">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6l7-3z"></path>
             <path class="shield-check" d="M8.8 12.1l2.1 2.1 4.3-4.3"></path>
+          </svg>
+        </button>
+        <button class="icon-btn text-btn hidden" id="btnOpenLogin" type="button" title="登录账号">登录</button>
+        <button class="icon-btn" id="btnOpenSettings" type="button" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path>
+            <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l1.6-1.2-1.8-3.2-1.9.8a7.4 7.4 0 0 0-2.6-1.5L14.4 3h-3.6l-.3 2.4a7.4 7.4 0 0 0-2.6 1.5l-1.9-.8-1.8 3.2L5.8 10.5a7.6 7.6 0 0 0 0 3l-1.6 1.2 1.8 3.2 1.9-.8a7.4 7.4 0 0 0 2.6 1.5l.3 2.4h3.6l.3-2.4a7.4 7.4 0 0 0 2.6-1.5l1.9.8 1.8-3.2z"></path>
           </svg>
         </button>
         <button class="icon-btn" id="btnHide" title="隐藏（Ctrl+Alt+H）">
@@ -106,6 +113,7 @@
         <button class="idle-chip" id="btnIdleAuto" type="button" aria-pressed="false">
           <span class="idle-led"></span>自动回答
         </button>
+        <button class="idle-chip" id="btnIdleAccount" type="button">登录 / 账号</button>
       </div>
       <button class="idle-skip" id="btnIdleSkip" type="button">稍后再说<span aria-hidden="true">→</span></button>
     </section>
@@ -207,6 +215,7 @@
           <button class="qrail-add hidden" id="btnRailCapture" type="button" title="截取题目">＋</button>
         </div>
         <div class="qrail-body" id="qrailBody">
+          <div class="hint-text hidden rail-archived" id="railArchivedTip"></div>
           <div class="qrail-list" id="qrailList">
             <div class="qrail-empty">Q</div>
           </div>
@@ -325,6 +334,9 @@
           </div>
         </label>
         <div class="auth-error hidden" id="authBalanceError"></div>
+
+        <!-- 支付未开通时只给说明，不放不可用的购买按钮 -->
+        <p class="auth-note hidden" id="buyHelp">在线购买暂未开通：可联系客服购买时长码，买到的码在上方兑换即可。</p>
 
         <!-- 支付入口：后端已支持在线/人工两种通道，产品决定暂不露出，由 PAY_UI_ENABLED 控制 -->
         <div class="purchase-entry hidden" id="purchaseEntry">
@@ -480,6 +492,8 @@
           </select>
         </label>
         <label class="check"><input id="autoAnswer" type="checkbox" /> 识别到问题自动生成回答</label>
+        <label class="check"><input id="audioAec" type="checkbox" /> 麦克风回声消除（外放时避免把自己的声音也收进来）</label>
+        <p class="hint-text">外放场景保持开启可减少回声；戴耳机时关掉能保留更多原声细节。默认开启。</p>
         <div class="test-row">
           <button type="button" class="mini" id="btnTestMic">试音 5 秒</button>
           <div class="test-meter"><span id="micTestBar"></span></div>
@@ -576,7 +590,15 @@
           </select>
         </label>
         <label>不透明度 <input id="uiOpacity" type="range" min="0.4" max="1" step="0.01" /></label>
-        <label class="check"><input id="contentProtect" type="checkbox" /> 防录屏隐身（屏幕共享里看不见）</label>
+        <label>悬浮窗不透明度 <input id="uiFloatingOpacity" type="range" min="0.4" max="1" step="0.01" /></label>
+        <label>悬浮窗背景
+          <select id="uiFloatingBg">
+            <option value="none">无底色（只有文字）</option>
+            <option value="soft">淡底色（提升可读性）</option>
+            <option value="solid">深底色（亮背景也清楚）</option>
+          </select>
+        </label>
+        <label class="check"><input id="contentProtect" type="checkbox" /> 防录屏隐身（降低被普通录屏捕获的概率，部分共享/采集方式仍可能看到）</label>
 
         <div class="hotkey-block">
           <h3>快捷键</h3>
@@ -587,7 +609,8 @@
           <div class="kv hotkey-row"><span>显示 / 隐藏</span><input class="hotkey-input" data-hotkey="hide" readonly /></div>
           <div class="kv hotkey-row"><span>对当前题目作答</span><input class="hotkey-input" data-hotkey="ask" readonly /></div>
           <div class="kv hotkey-row"><span>清空记录</span><input class="hotkey-input" data-hotkey="clear" readonly /></div>
-          <p class="hotkey-tip">点击输入框后按下组合键；Esc 取消，Backspace 清空。</p>
+          <p class="hotkey-tip">点击输入框后按下组合键；Esc 取消，Backspace 清空。保存后立即生效。</p>
+          <div class="hint-text" id="hotkeyStatus"></div>
         </div>
 
         <details class="advanced">
@@ -653,7 +676,7 @@
           <div class="card-title">快捷键</div>
           <div class="kv hotkey-row"><span>框选截图</span><input class="hotkey-input" data-hotkey="capture" readonly /></div>
           <div class="kv hotkey-row"><span>显示 / 隐藏答案</span><input class="hotkey-input" data-hotkey="answer" readonly /></div>
-          <p class="hotkey-tip">点击输入框后按下组合键；Esc 取消，Backspace 清空。</p>
+          <p class="hotkey-tip">点击输入框后按下组合键；Esc 取消，Backspace 清空。保存后立即生效。</p>
         </div>
 
         <div class="card">

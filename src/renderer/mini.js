@@ -18,6 +18,7 @@
   let lastAnswer = '';
   let followAnswer = true;
   let copyTimer = null;
+  let noticeTimer = null;
 
   function nearBottom(el) {
     return el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -152,5 +153,17 @@
   $('btnCopy').addEventListener('click', copyAnswer);
 
   api.onMiniEvent(applyState);
+  /* 主窗 toast 同步：操作失败时主窗可能已隐藏，提示必须在小窗里出现。 */
+  api.onMiniNotice((payload) => {
+    const el = $('floatNotice');
+    if (!el) return;
+    const message = String((payload && payload.message) || '').trim();
+    if (!message) return;
+    el.textContent = message;
+    el.classList.toggle('err', Boolean(payload && payload.error));
+    el.classList.remove('hidden');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+  });
   api.miniReady();
 })();

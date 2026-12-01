@@ -61,6 +61,10 @@
   const SNAPSHOT_KEY = 'interview-copilot:session';
   /* 自动作答排队超过这个时间就不再占用队列，让后面的新题先答。 */
   const ASK_QUEUE_TTL_MS = 25000;
+  /* 题目栏最多保留 50 题；更早的题归档而不是静默删掉当前正在看的题。 */
+  const MAX_QUESTIONS = 50;
+  let archivedCount = 0;
+  let archivedWarned = false;
   let snapshotTimer = null;
 
   const transcriptEl = $('transcript');
@@ -102,6 +106,10 @@
     el.className = 'toast' + (isError ? ' err' : '');
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => el.classList.add('hidden'), 4200);
+    /* 主窗可能在悬浮窗打开时被隐藏：同一条提示也要在小窗里出现，否则用户看不到操作失败。 */
+    if (typeof api.miniNotice === 'function') {
+      try { api.miniNotice(message, Boolean(isError)); } catch (err) { /* 悬浮窗未打开 */ }
+    }
   }
 
   function formatBytes(bytes) {
@@ -181,8 +189,38 @@
     const mode = cfg.asr.provider === 'llama'
       ? '本地 ASR'
       : (cfg.asr.provider === 'own' ? '自定义 ASR' : '云端 ASR');
-    asrMeta.textContent = queueCount > 0 ? `${mode} · 识别中 ${queueCount}` : mode;
+    const label = asrRoute || mode;
+    asrMeta.textContent = queueCount > 0 ? `${label} · 识别中 ${queueCount}` : label;
     syncTranscriptEmpty();
+  }
+
+  /* 本地失败静默切云端、或云端失败回退本机时，把实际识别方式展示出来，不让用户以为还在用原方式。 */
+  let asrRoute = '';
+  let routeWarned = false;
+
+  function noteAsrRoute(route) {
+    if (!route || !cfg) return;
+    const provider = cfg.asr.provider;
+    let note = '';
+    if ((route === 'cloud-fallback' || route === 'cloud') && provider === 'llama') {
+      note = '云端 ASR（本地不可用，已临时切换）';
+    } else if ((route === 'local-fallback' || route === 'local') && provider === 'cloud') {
+      note = '本机 ASR（云端失败，已临时切换）';
+    }
+    if (note === asrRoute) return;
+    asrRoute = note;
+    updateAsrMeta();
+    if (note && !routeWarned) {
+      routeWarned = true;
+      toast(note, true);
+    }
+  }
+
+  /* 用户手动切换识别方式后清空临时切换提示，重新按设置显示。 */
+  function clearAsrRouteNote() {
+    asrRoute = '';
+    routeWarned = false;
+    updateAsrMeta();
   }
 
   /* 空态文案跟随收音状态，收音中不再提示去点一个已经变成「停止收音」的按钮。 */
@@ -416,7 +454,8 @@
           id: item.id,
           text: item.text,
           answer: item.answer,
-          status: item.status === 'streaming' ? 'pending' : item.status,
+          /* 半截答案不丢：标记为已中断，恢复后保留文本并提供重新生成。 */
+          status: item.status === 'streaming' ? 'interrupted' : item.status,
           time: item.time,
           created: item.created,
         })),
@@ -440,17 +479,24 @@
     } catch (err) {
       return false;
     }
-    if (!data || !Array.isArray(data.questions) || !data.questions.length) return false;
-
-    questions = data.questions.map((item) => ({
+    if (!data) return false;
+    const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
+    const mapped = rawQuestions.map((item) => ({
       id: Number(item.id) || 0,
       text: String(item.text || '').trim(),
       answer: String(item.answer || ''),
-      status: ['pending', 'done', 'error', 'skipped'].includes(item.status) ? item.status : 'pending',
+      status: ['pending', 'done', 'error', 'skipped', 'interrupted'].includes(item.status)
+        ? item.status
+        : 'pending',
       time: String(item.time || ''),
       created: Number(item.created) || Date.now(),
     })).filter((item) => item.text);
-    if (!questions.length) return false;
+    /* 只恢复转写也要成立：题目为空时不再整体返回 false，否则界面会停在“没有记录”的假空态。 */
+    if (!mapped.length && !(Array.isArray(data.entries) && data.entries.length)) return false;
+    const overflow = Math.max(0, mapped.length - MAX_QUESTIONS);
+    questions = mapped.slice(-MAX_QUESTIONS);
+    archivedCount += overflow;
+    if (overflow) archivedWarned = true;
 
     seq = Math.max(seq, ...questions.map((item) => item.id));
     entries = (Array.isArray(data.entries) ? data.entries : [])
@@ -467,6 +513,20 @@
     entries.forEach((entry) => paintTranscriptLine(entry.text, entry.time));
     syncTranscriptEmpty();
 
+    if (!questions.length) {
+      /* 只有转写、没有题目：明确显示“没有题目记录”，不留上一轮的题目/答案残影。 */
+      activeQid = null;
+      currentQuestion = '';
+      currentAnswer = '';
+      renderRail();
+      renderQhead();
+      answerEl.innerHTML = '<div class="empty">已恢复上次的转写；没有题目记录，可直接点一条转写作答。</div>';
+      answerMeta.textContent = '仅转写';
+      syncAnswerTools();
+      toast('已恢复上次的转写（没有题目记录）');
+      return true;
+    }
+
     const wanted = Number(data.activeQid);
     activeQid = questions.some((item) => item.id === wanted) ? wanted : questions[questions.length - 1].id;
     const item = questions.find((q) => q.id === activeQid);
@@ -477,10 +537,14 @@
     if (currentAnswer.trim()) renderAnswer(currentAnswer);
     else answerEl.innerHTML = '<div class="empty">这道题还没生成回答，点「重新生成」或直接点一条转写作答。</div>';
     answerMeta.textContent = item.status === 'done' ? '已完成'
-      : item.status === 'skipped' ? '已跳过 · 点「重新生成」'
-        : item.status === 'error' ? '失败' : '未生成';
+      : item.status === 'interrupted' ? '已中断 · 可点「重新生成」继续'
+        : item.status === 'skipped' ? '已跳过 · 点「重新生成」'
+          : item.status === 'error' ? '失败' : '未生成';
     syncAnswerTools();
-    toast('已恢复上次的题目和回答');
+    const interrupted = questions.filter((q) => q.status === 'interrupted').length;
+    toast(interrupted
+      ? `已恢复上次会话，${interrupted} 道题生成中断，可点「重新生成」继续`
+      : '已恢复上次的题目和回答');
     return true;
   }
 
@@ -565,11 +629,15 @@
       });
       try {
         const payload = await buildSegmentPayload(wav);
+        payload.with_route = true;
         encodeDone = Date.now();
-        const text = await api.transcribe(payload);
+        const result = await api.transcribe(payload);
         asrDone = Date.now();
+        const text = typeof result === 'string' ? result : String((result && result.text) || '');
+        const route = typeof result === 'object' && result ? String(result.route || '') : '';
         line.remove();
         if (gen !== transcriptGen) return;
+        noteAsrRoute(route);
         if (text && text.trim()) {
           const clean = text.trim();
           const pieces = splitSentences(clean);
@@ -655,10 +723,20 @@
     const item = { id: ++seq, text, answer: '', status: 'pending', time: nowTime(), created: Date.now() };
     questions.push(item);
     // 长面试不再无限增长：只保留最近 50 题，避免重绘越来越慢。
-    if (questions.length > 50) {
+    if (questions.length > MAX_QUESTIONS) {
       const removed = questions.shift();
-      if (activeQid === removed.id) activeQid = null;
+      archivedCount += 1;
+      /* 被归档的题要是正好在看，切到最新一道，避免答案区停在已删除的题上。 */
+      if (activeQid === removed.id) {
+        activeQid = questions[questions.length - 1] ? questions[questions.length - 1].id : null;
+        selectQuestion(activeQid, false);
+      }
+      if (!archivedWarned) {
+        archivedWarned = true;
+        toast('题目超过 50 道，最早的题目已归档；题目栏只显示最近 50 题');
+      }
     }
+    updateRailArchivedTip();
     return item;
   }
 
@@ -670,7 +748,7 @@
       const changed = normalizeQuestion(value) !== normalizeQuestion(last.text);
       if (value.length > last.text.length) last.text = value;
       /* 题干被后续识别补全后，旧答案已经对不上新题面：重置并重答，或明确提示。 */
-      if (changed && (last.status === 'done' || last.status === 'error')) {
+      if (changed && (last.status === 'done' || last.status === 'error' || last.status === 'interrupted')) {
         if (cfg && cfg.audio && cfg.audio.auto_answer && !autoAnswerSuspended) {
           last.status = 'pending';
           last.answer = '';
@@ -693,8 +771,16 @@
   function statusDotClass(status) {
     if (status === 'done') return 'ok';
     if (status === 'streaming') return 'stream';
-    if (status === 'error' || status === 'skipped') return 'err';
+    if (status === 'error' || status === 'skipped' || status === 'interrupted') return 'err';
     return '';
+  }
+
+  /* 归档提示：题目栏只保留最近 50 道，明确告诉用户早先的题还在，只是不在这栏。 */
+  function updateRailArchivedTip() {
+    const tip = $('railArchivedTip');
+    if (!tip) return;
+    tip.classList.toggle('hidden', archivedCount <= 0 || appMode !== 'interview');
+    if (archivedCount > 0) tip.textContent = `已归档 ${archivedCount} 道更早的题（仅保留最近 ${MAX_QUESTIONS} 道）`;
   }
 
   function renderRail() {
@@ -703,6 +789,7 @@
     if (appMode === 'written') {
       const redo = $('btnRailRedo');
       if (redo) redo.classList.add('hidden');
+      updateRailArchivedTip();
       renderWrittenRail(list);
       return;
     }
@@ -710,6 +797,7 @@
       list.innerHTML = '<div class="qrail-empty">Q</div>';
       syncQrailFade();
       updateRedoButton();
+      updateRailArchivedTip();
       return;
     }
     list.innerHTML = '';
@@ -724,7 +812,9 @@
       label.textContent = `Q${index + 1}`;
       const brief = document.createElement('span');
       brief.className = 'qchip-brief';
-      brief.textContent = item.status === 'skipped' ? `待重答 · ${item.text}` : item.text;
+      brief.textContent = item.status === 'skipped'
+        ? `待重答 · ${item.text}`
+        : (item.status === 'interrupted' ? `已中断 · ${item.text}` : item.text);
       btn.appendChild(label);
       btn.appendChild(brief);
       const dot = document.createElement('span');
@@ -735,6 +825,7 @@
     scrollRailToActive(list);
     syncQrailFade();
     updateRedoButton();
+    updateRailArchivedTip();
     scheduleSnapshot();
     pushMiniState();
   }
@@ -1094,7 +1185,9 @@
     else if (item.status === 'streaming') answerMeta.textContent = '生成中';
     else if (item.status === 'error') answerMeta.textContent = '失败';
     else if (item.status === 'skipped') answerMeta.textContent = '已跳过 · 点「重新生成」';
+    else if (item.status === 'interrupted') answerMeta.textContent = '已中断 · 可点「重新生成」继续';
     else answerMeta.textContent = '未生成';
+    setRegenLabel(item.status === 'error' || item.status === 'interrupted');
     renderQhead();
     renderRail();
   }
@@ -1225,14 +1318,25 @@
       && questions.some((q) => q.id === pinnedQid);
     const follow = Boolean(options && options.focus) || !pinnedOther || item.id === activeQid;
     if (options && options.focus) pinnedQid = item.id;
+    const waitStartedAt = Date.now();
+    let waitTimer = null;
     if (follow) {
       activeQid = item.id;
       currentQuestion = item.text;
       currentAnswer = '';
       renderQhead();
-      answerEl.innerHTML = '<div class="empty">生成中…</div>';
-      answerMeta.textContent = '生成中';
+      answerEl.innerHTML = '<div class="empty">正在等待模型首字…</div>';
+      answerMeta.textContent = '生成中 · 已等待 0 秒';
       setDot('busy', '生成回答');
+      /* 首字等待要“有数”：每秒更新已等待秒数，超过 6 秒明确提示可能在等网络。 */
+      waitTimer = setInterval(() => {
+        const alive = questions.find((q) => q.id === id);
+        if (!alive || alive.status !== 'streaming' || askInFlight !== id) return;
+        const waited = Math.round((Date.now() - waitStartedAt) / 1000);
+        answerMeta.textContent = waited >= 6
+          ? `仍在生成 · 已等待 ${waited} 秒，请检查网络`
+          : `生成中 · 已等待 ${waited} 秒`;
+      }, 1000);
     }
     item.status = 'streaming';
     item.answer = '';
@@ -1270,18 +1374,27 @@
         item.status = 'error';
         renderRail();
         if (follow) answerMeta.textContent = '失败';
-        toast(result.error, true);
+        if (!(await handleAuthExpired(result.error))) toast(result.error, true);
+        setDot('err', '生成失败');
+      } else if (!String(item.answer || '').trim()) {
+        /* 200 但没有任何内容：按失败处理并允许重试，不能显示「已完成」。 */
+        item.status = 'error';
+        renderRail();
+        if (follow) answerMeta.textContent = '失败 · 未返回内容';
+        toast('模型没有返回内容，请点「重试」', true);
         setDot('err', '生成失败');
       }
     } catch (err) {
       item.status = 'error';
       renderRail();
       if (follow) answerMeta.textContent = '失败';
-      toast(err.message, true);
+      if (!(await handleAuthExpired(err.message))) toast(err.message, true);
       setDot('err', '生成失败');
     } finally {
+      clearInterval(waitTimer);
       if (askInFlight === id) askInFlight = null;
       renderStopBtn(false);
+      if (follow) setRegenLabel(item.status === 'error' || item.status === 'interrupted');
       if (implicitUsage && usageSession && usageSession.implicit
         && !(audio && audio.listening) && appMode !== 'written') {
         await endUsage(true);
@@ -1295,6 +1408,13 @@
     const regen = $('btnRegen');
     if (stop) stop.classList.toggle('hidden', !show);
     if (regen) regen.classList.toggle('hidden', show);
+  }
+
+  /* 失败/中断后按钮变成「重试」，用户不用先读懂状态再去找重新生成。 */
+  function setRegenLabel(retry) {
+    const btn = $('btnRegen');
+    if (!btn || btn.classList.contains('hidden')) return;
+    btn.textContent = retry ? '重试' : '重新生成';
   }
 
   async function stopAnswer() {
@@ -1384,6 +1504,9 @@
     btnListen.classList.toggle('listening', active);
     setDot(active ? 'live' : '', active ? '正在听面试官' : '待启动');
     if (!active) levelBar.style.width = '0%';
+    /* 每轮收音单独做一次“有没有声音”检测，只提示一次。 */
+    if (active) armNoSoundWatch();
+    else resetNoSoundWatch();
     syncTranscriptEmpty();
     renderSourceBtn();
     syncIdle();
@@ -1400,6 +1523,54 @@
     const idleSource = $('btnIdleSource');
     if (idleSource) idleSource.textContent = btn.textContent;
     pushMiniState();
+  }
+
+  /* ---------- 没声音提醒 ----------
+   * 收音后 8~10 秒没有任何有声帧时提示一次，并给「试音」入口；
+   * 一旦检测到声音就撤销提示，后续不再重复打扰。 */
+  let noSoundWarned = false;
+  /* 同一轮收音只提醒一次：检测到声音后收起提示，但本轮不再重复弹。 */
+  let noSoundDone = false;
+  let lastSoundAt = 0;
+  let noSoundTimer = null;
+
+  function armNoSoundWatch() {
+    resetNoSoundWatch();
+    lastSoundAt = Date.now();
+    noSoundTimer = setInterval(() => {
+      if (!audio || !audio.listening || noSoundDone) return;
+      if (Date.now() - lastSoundAt < 8500) return;
+      noSoundDone = true;
+      noSoundWarned = true;
+      updateNotice();
+    }, 1000);
+  }
+
+  function resetNoSoundWatch() {
+    noSoundWarned = false;
+    noSoundDone = false;
+    clearInterval(noSoundTimer);
+    noSoundTimer = null;
+    lastSoundAt = 0;
+  }
+
+  function noteSoundLevel(level) {
+    /* 阈值取 VAD 判定有声的下限附近，风扇、键盘这类底噪不会误判为“有声音”。 */
+    if (level > 0.06) {
+      lastSoundAt = Date.now();
+      if (noSoundWarned) {
+        noSoundWarned = false;
+        updateNotice();
+      }
+    }
+  }
+
+  async function testSoundFromNotice() {
+    openSettings('engine');
+    setTimeout(() => {
+      const btn = $('btnTestMic');
+      if (btn) btn.click();
+    }, 250);
   }
 
   /* 切换收听来源：正在收音时自动重启，免去「停止再开始」。 */
@@ -1451,7 +1622,9 @@
       const box = $('contentProtect');
       if (box) box.checked = next;
       renderHomeStatus();
-      toast(next ? '防录屏隐身已开启' : '防录屏隐身已关闭');
+      toast(next
+        ? '防录屏隐身已开启（降低被普通录屏捕获的概率，部分采集方式仍可能看到）'
+        : '防录屏隐身已关闭');
     } catch (err) {
       toast(err.message || '防录屏设置失败', true);
     }
@@ -1494,29 +1667,39 @@
     const logged = Boolean(authState && authState.logged_in);
     const seconds = Math.max(0, Number(authState && authState.balance_seconds) || 0);
     const remain = usageSession ? usageRemaining() : seconds;
-    let text = '—';
+    /* 悬浮窗只显示模糊档位，不出现任何倒计时数字。 */
+    let label = '';
     let tone = '';
     let network = 'guest';
     if (authSyncing) {
-      text = '···';
+      label = '同步中';
       tone = 'sync';
       network = 'sync';
     } else if (!logged) {
+      label = '未登录';
       tone = 'guest';
     } else {
-      text = formatCompactDuration(remain);
       network = authState.offline ? 'offline' : (authState.wallet_source === 'cache' ? 'cache' : 'online');
       const low = billingPolicy().lowBalance;
-      if (authState.offline) tone = 'offline';
-      else if (remain <= low) tone = 'bad';
-      else if (remain <= low * 5) tone = 'warn';
+      if (authState.offline) {
+        label = '离线';
+        tone = 'offline';
+      } else if (remain <= low) {
+        label = '不足';
+        tone = 'bad';
+      } else if (remain <= low * 5) {
+        label = '偏低';
+        tone = 'warn';
+      } else {
+        label = '充足';
+      }
     }
     const networkText = { sync: '同步中', offline: '离线', cache: '缓存', online: '在线' }[network];
     return {
-      text: '',
+      text: label,
       tone,
       network,
-      title: logged ? (networkText || '') : '未登录',
+      title: logged ? `${label}${networkText && network === 'offline' ? ` · ${networkText}` : ''}` : '未登录',
     };
   }
 
@@ -1543,6 +1726,7 @@
       protect: Boolean(cfg.ui.content_protection),
       theme: cfg.ui.theme,
       source: cfg.audio.source,
+      floatingBg: cfg.ui.floating_bg || 'none',
       balance: miniBalance(),
     });
   }
@@ -1747,6 +1931,11 @@
 
   function updateNotice() {
     if (!cfg) return;
+    /* 收音后长时间没有任何声音：优先提示设备/静音问题，并给一键试音。 */
+    if (noSoundWarned && audio && audio.listening) {
+      showNotice('没听到声音，请检查输出设备是否静音、是否选错收音来源。', '试音', testSoundFromNotice);
+      return;
+    }
     const localReady = Boolean(asrState && asrState.available && asrState.ready);
     if (cfg.asr.provider === 'llama' && !localReady) {
       /* 引擎可能还在启动，也可能上次崩溃了：错误文案要能区分，并给出重试入口。 */
@@ -1790,7 +1979,14 @@
       return;
     }
     if (!authState.active) {
-      showNotice('剩余时长不足，兑换时长码后即可继续使用。', '去兑换', openAuthGate);
+      /* 在线支付未开通时不引导去假购买页：直接说明联系客服购买时长码，已有码可兑换。 */
+      showNotice(
+        PAY_UI_ENABLED
+          ? '剩余时长不足，购买或兑换时长码后即可继续使用。'
+          : '剩余时长不足；在线购买暂未开通，可联系客服购买时长码，已有码可直接兑换。',
+        PAY_UI_ENABLED ? '去购买' : '去兑换',
+        openAuthGate,
+      );
       return;
     }
     hideNotice();
@@ -2543,6 +2739,8 @@
     const avatar = $('qrailAvatar');
     if (!avatar) return;
     const logged = Boolean(authState && authState.logged_in);
+    const loginBtn = $('btnOpenLogin');
+    if (loginBtn) loginBtn.classList.toggle('hidden', logged);
     avatar.classList.toggle('online', logged);
     renderRandomAvatar(avatar, logged ? (authState.email || 'user') : 'guest');
 
@@ -2612,6 +2810,17 @@
     renderAuth();
   }
 
+  /* 起始页/标题栏的账号入口：未登录或时长不足直接弹登录，其他情况进账号页。 */
+  function openAccountEntry() {
+    const logged = Boolean(authState && authState.logged_in);
+    const active = Boolean(authState && authState.active);
+    if (!logged || !active) {
+      openAuthGate();
+      return;
+    }
+    openSettings('account');
+  }
+
   function closeAuthGate() {
     authGateOpen = false;
     renderAuth();
@@ -2624,6 +2833,20 @@
     openAuthGate();
     if (wasOpen) return;
     toast(message, true);
+  }
+
+  /* 官方接入 401：自动刷新登录态并打开登录入口，文案统一为「账号登录已失效」。 */
+  function isAuthExpired(message) {
+    return /登录已失效|invalid_api_key|账号登录已失效|HTTP 401/.test(String(message || ''));
+  }
+
+  async function handleAuthExpired(message) {
+    if (!isAuthExpired(message)) return false;
+    if (!(cfg && cfg.llm && cfg.llm.mode === 'official')) return false;
+    toast('账号登录已失效，请重新登录', true);
+    await refreshAuth();
+    openAuthGate();
+    return true;
   }
 
   function renderAuth() {
@@ -3343,6 +3566,12 @@
     if (!entry) return;
     const logged = Boolean(authState && authState.logged_in);
     entry.classList.toggle('hidden', !(PAY_UI_ENABLED && logged));
+    /* 支付未开通且有需要时，用说明代替按钮：告诉用户去哪买、在哪兑。 */
+    const help = $('buyHelp');
+    if (help) {
+      const inactive = Boolean(authState && logged && !authState.active);
+      help.classList.toggle('hidden', PAY_UI_ENABLED || !inactive);
+    }
   }
 
   async function authRedeem(inputId, errorId) {
@@ -4200,6 +4429,8 @@
 
   /* ---------- 设置 ---------- */
   let settingsInitialized = false;
+  /* 主进程注册失败的快捷键：设置页常驻显示，避免“看着配好了其实没生效”。 */
+  let hotkeyFailed = [];
 
   function switchTab(name) {
     for (const tab of document.querySelectorAll('.tab')) {
@@ -4733,6 +4964,9 @@
     $('audioSilence').value = cfg.audio.silence_ms;
     $('asrLanguage').value = cfg.asr.language || 'auto';
     $('autoAnswer').checked = Boolean(cfg.audio.auto_answer);
+    $('audioAec').checked = cfg.audio.aec !== false;
+    if ($('uiFloatingOpacity')) $('uiFloatingOpacity').value = Number(cfg.window && cfg.window.lyrics && cfg.window.lyrics.opacity) || 1;
+    if ($('uiFloatingBg')) $('uiFloatingBg').value = cfg.ui.floating_bg || 'none';
 
     $('uiOpacity').value = cfg.ui.opacity;
     $('uiTheme').value = cfg.ui.theme === 'dark' ? 'dark' : 'light';
@@ -4842,12 +5076,14 @@
         silence_ms: Number($('audioSilence').value),
         max_segment_s: cfg.audio.max_segment_s,
         auto_answer: $('autoAnswer').checked,
+        aec: $('audioAec') ? $('audioAec').checked : cfg.audio.aec !== false,
         input_device_id: $('audioInputDevice') ? $('audioInputDevice').value : (cfg.audio.input_device_id || ''),
         output_device_id: $('audioOutputDevice') ? $('audioOutputDevice').value : (cfg.audio.output_device_id || ''),
       },
       ui: {
         opacity: Number($('uiOpacity').value),
         theme: $('uiTheme').value === 'dark' ? 'dark' : 'light',
+        floating_bg: $('uiFloatingBg').value || 'none',
         content_protection: $('contentProtect').checked,
         mode: appMode,
       },
@@ -4863,21 +5099,36 @@
       },
     };
     const previousMode = cfg.llm.mode;
+    const previousAsrProvider = cfg.asr.provider;
     const previousAudio = JSON.stringify(cfg.audio);
     cfg = await api.saveConfig(patch);
     applyTheme(cfg.ui.theme);
+    /* 悬浮窗透明度独立保存并立即应用，不跟随主窗。 */
+    if (typeof api.setLyricsOpacity === 'function') {
+      const opacity = Number($('uiFloatingOpacity').value) || 1;
+      try {
+        const saved = await api.setLyricsOpacity(opacity);
+        cfg.window = cfg.window || {};
+        cfg.window.lyrics = { ...(cfg.window.lyrics || {}), opacity: (saved && saved.opacity) || opacity };
+      } catch (err) { /* 忽略 */ }
+    }
+    sendMiniState();
     syncAnswerTarget();
     updateAsrMeta();
     await refreshAll();
     renderSourceBtn();
     renderUserCard();
     const audioChanged = JSON.stringify(cfg.audio) !== previousAudio;
+    const asrChanged = cfg.asr.provider !== previousAsrProvider;
+    /* 用户主动改识别方式后，旧的“临时切换”提示不再适用。 */
+    if (asrChanged) clearAsrRouteNote();
+    const asrLabel = cfg.asr.provider === 'llama' ? '本机识别' : (cfg.asr.provider === 'own' ? '自定义识别' : '云端识别');
     if (previousMode !== cfg.llm.mode && audio && audio.listening) {
       await endUsage(true);
       audio.stop();
       setListeningUi(false);
       toast('接入方式已切换，请重新开始收音');
-    } else if (audioChanged && audio && audio.listening) {
+    } else if ((audioChanged || asrChanged) && audio && audio.listening) {
       // 灵敏度、静音、收音源改了要重启音频流，否则界面变了声音没变。
       // 这是内部重启，不结束计费会话，也不重新开一个会话（否则会多扣一次开始）。
       const official = cfg.llm.mode === 'official';
@@ -4895,14 +5146,18 @@
         }
         setListeningUi(true);
         if (official) usageTick();
-        toast('音频设置已生效');
+        toast(asrChanged
+          ? `已切换到${asrLabel}，收音已自动重启`
+          : '音频设置已生效');
       } catch (err) {
         setListeningUi(false);
         await endUsage(true);
-        toast(`音频设置已保存，但重启收音失败：${err.message}`, true);
+        toast(asrChanged
+          ? `已切换到${asrLabel}，但重启收音失败：${err.message}，请重新开始收音`
+          : `音频设置已保存，但重启收音失败：${err.message}`, true);
       }
-    } else if (audioChanged) {
-      toast('音频设置已保存，开始收音后生效');
+    } else if (audioChanged || asrChanged) {
+      toast(`设置已保存，开始收音后生效${asrChanged ? `（识别方式：${asrLabel}）` : ''}`);
     } else {
       toast('已保存');
     }
@@ -5547,6 +5802,20 @@
     if (clearBtn) clearBtn.title = `清空所有题目和回答（${label('clear')}）`;
     const captureBtn = $('btnWrittenCapture');
     if (captureBtn) captureBtn.title = `框选题目（${label('capture')}）`;
+    renderHotkeyStatus();
+  }
+
+  /* 注册失败列表由主进程补发/保存结果给出；设置页常驻显示，避免用户以为快捷键已经生效。 */
+  function renderHotkeyStatus() {
+    const el = $('hotkeyStatus');
+    if (!el) return;
+    if (!hotkeyFailed.length) {
+      el.textContent = '当前快捷键均已生效。';
+      el.classList.remove('err');
+      return;
+    }
+    el.textContent = `未生效：${hotkeyFailed.map(prettyHotkey).join('、')}（被其他软件占用，可换一个组合键）`;
+    el.classList.add('err');
   }
 
   async function saveHotkey(action, accel) {
@@ -5559,8 +5828,12 @@
         renderHotkeyInputs();
       }
       if (result && result.failed && result.failed.length) {
+        hotkeyFailed = result.failed.slice();
+        renderHotkeyStatus();
         toast(`快捷键 ${result.failed.map(prettyHotkey).join('、')} 被其他软件占用`, true);
       } else {
+        hotkeyFailed = [];
+        renderHotkeyStatus();
         toast(accel ? '快捷键已更新' : '已清空该快捷键');
       }
     } catch (err) {
@@ -5845,6 +6118,20 @@
     $('contentProtect').addEventListener('change', (event) => {
       api.winSet('protect', event.target.checked);
     });
+    if ($('uiFloatingOpacity')) {
+      $('uiFloatingOpacity').addEventListener('input', (event) => {
+        api.setLyricsOpacity(Number(event.target.value));
+      });
+    }
+    $('btnOpenSettings').addEventListener('click', () => {
+      openSettings(appMode === 'written' ? 'written' : 'engine');
+    });
+    $('btnIdleAccount').addEventListener('click', () => {
+      openAccountEntry();
+    });
+    $('btnOpenLogin').addEventListener('click', () => {
+      openAccountEntry();
+    });
 
     $('btnPhoneStart').addEventListener('click', async () => {
       const btn = $('btnPhoneStart');
@@ -5892,8 +6179,28 @@
     if (mask) mask.classList.add('hidden');
   }
 
+  /* 配置读不出来时不进入空白界面：保留启动层，给出可点击的重新加载入口。 */
+  function showBootFailure(message) {
+    const mask = $('bootMask');
+    if (!mask) return;
+    mask.classList.remove('hidden');
+    mask.innerHTML = '<div class="boot-error"><div class="boot-error-title">应用启动失败</div>'
+      + '<div class="boot-error-text"></div>'
+      + '<button class="primary" type="button" id="bootRetry">重新加载</button></div>';
+    const text = mask.querySelector('.boot-error-text');
+    if (text) text.textContent = message;
+    const retry = mask.querySelector('#bootRetry');
+    if (retry) retry.addEventListener('click', () => window.location.reload());
+    toast(message, true);
+  }
+
   async function boot() {
-    cfg = await api.getConfig();
+    try {
+      cfg = await api.getConfig();
+    } catch (err) {
+      showBootFailure(`读取配置失败：${(err && err.message) || '未知错误'}。请重新加载；如果反复出现，请把日志反馈给我们。`);
+      return;
+    }
     applyTheme(cfg.ui.theme);
     /* 恢复上次停留的模式；笔试模式不弹面试起始页。 */
     appMode = cfg.ui && cfg.ui.mode === 'written' ? 'written' : 'interview';
@@ -5902,7 +6209,10 @@
     audio = new window.InterviewAudio({
       onSegment: handleSegment,
       onSegmentDebug: (info) => logDiag('SEG', info),
-      onLevel: (level) => { levelBar.style.width = `${(level * 100).toFixed(0)}%`; },
+      onLevel: (level) => {
+        levelBar.style.width = `${(level * 100).toFixed(0)}%`;
+        noteSoundLevel(level);
+      },
       onState: applyAudioState,
     });
     updateAsrMeta();
@@ -5953,7 +6263,11 @@
     $('btnStop').addEventListener('click', stopAnswer);
     $('btnDelQ').addEventListener('click', deleteQuestion);
     $('btnEditQ').addEventListener('click', editQuestion);
-    $('btnHide').addEventListener('click', () => api.winSet('hide'));
+    $('btnHide').addEventListener('click', async () => {
+      const result = await api.winSet('hide');
+      /* 没有托盘时主进程改为最小化；明确告诉用户窗口没有丢，只是缩下去了。 */
+      if (result && result.minimized) toast('系统托盘不可用，窗口已最小化，可从任务栏恢复');
+    });
     $('btnQuit').addEventListener('click', async () => {
       // 收音中直接退出会丢记录、也会让计费会话悬挂，先确认再退。
       if (audio && audio.listening) {
@@ -6054,12 +6368,26 @@
     api.onDone(({ id, text }) => {
       const item = questions.find((q) => q.id === id);
       if (!item) return;
+      /* 200 但没有内容（空流）不能算完成：按失败处理，允许一键重试。 */
+      if (!String(text || '').trim()) {
+        item.status = 'error';
+        renderRail();
+        if (id === activeQid) {
+          answerMeta.textContent = '失败 · 未返回内容';
+          setRegenLabel(true);
+        }
+        toast('模型没有返回内容，请点「重试」', true);
+        setDot('err', '生成失败');
+        pushMiniState();
+        return;
+      }
       item.answer = text;
       item.status = 'done';
       renderRail();
       if (id === activeQid) {
         currentAnswer = text;
         answerMeta.textContent = '已完成';
+        setRegenLabel(false);
         scheduleRender();
         pushMiniState();
       }
@@ -6070,8 +6398,12 @@
       if (!item) return;
       item.status = 'error';
       renderRail();
-      if (id === activeQid) answerMeta.textContent = '失败';
-      toast(error, true);
+      if (id === activeQid) {
+        answerMeta.textContent = '失败';
+        setRegenLabel(true);
+      }
+      if (!isAuthExpired(error)) toast(error, true);
+      handleAuthExpired(error);
       setDot('err', '生成失败');
       pushMiniState();
     });
@@ -6111,7 +6443,9 @@
     });
     api.onHotkeyError((keys) => {
       if (!keys || !keys.length) return;
-      toast(`快捷键 ${keys.join('、')} 被其他软件占用，可用界面按钮代替`, true);
+      hotkeyFailed = keys.slice();
+      renderHotkeyStatus();
+      toast(`快捷键 ${keys.map(prettyHotkey).join('、')} 被其他软件占用，可在设置里换一个组合键`, true);
     });
     api.onOpenSettings(() => openSettings('appearance'));
     api.onUpdateProgress((payload) => {
@@ -6239,6 +6573,6 @@
   boot().catch((err) => {
     markBooted();
     console.error('[boot]', err);
-    toast(`启动异常：${err.message}`, true);
+    showBootFailure(`启动异常：${err.message}。请重新加载应用；如果反复出现，请把日志反馈给我们。`);
   });
 })();
