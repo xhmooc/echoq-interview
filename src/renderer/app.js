@@ -6006,7 +6006,10 @@
     $('btnOpenData').addEventListener('click', () => api.openFolder('data'));
     $('btnOpenLogs').addEventListener('click', () => api.openFolder('logs'));
 
-    $('btnAuthHide').addEventListener('click', () => api.winSet('hide'));
+    $('btnAuthHide').addEventListener('click', async () => {
+      const result = await api.winSet('hide');
+      if (result && result.minimized) toast('系统托盘不可用，窗口已最小化，可从任务栏恢复');
+    });
     $('btnAuthQuit').addEventListener('click', () => api.winSet('quit'));
     $('btnReopenOnboarding').addEventListener('click', reopenOnboarding);
     $('confirmOk').addEventListener('click', () => settleConfirm(true));
