@@ -7,7 +7,8 @@
 <h1 align="center">应声面试 · EchoQ-Interview</h1>
 
 <p align="center">
-  Windows 桌面面试 / 笔试助手：听清面试官的问题，给出可以直接说出口的回答。
+  Windows 桌面面试 / 笔试助手：听清面试官的问题，给出可以直接说出口的回答。<br />
+  An AI interview copilot for Windows — real-time transcription with answers you can say out loud.
 </p>
 
 <p align="center">
