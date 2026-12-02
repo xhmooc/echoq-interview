@@ -336,8 +336,10 @@ body.locked .grip { opacity: 0.28; }
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.78);
 }
+/* 控制带浮出时把手必须让位：把手 z-index 高于控制带，且正好压住「锁定」按钮，
+ * 保留可见就会吞掉这一排按钮的点击。控制带本身就带 cursor: grab，可以正常拖动。 */
 body.inside .drag-handle,
-body.reveal .drag-handle { opacity: 0.92; }
+body.reveal .drag-handle { opacity: 0; pointer-events: none; }
 body.locked .drag-handle { opacity: 0.25; cursor: default; }
 body.dragging .drag-handle { cursor: grabbing; }
 body.light .drag-handle { background: rgba(255, 255, 255, 0.8); border-color: rgba(15, 23, 42, 0.12); }
