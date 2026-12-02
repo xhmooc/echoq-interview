@@ -3017,11 +3017,16 @@
   let emailTimer = null;
   let inviteLoadedFor = '';
 
-  /* 服务端启用了邮箱验证码时，注册必须带 code；未启用时保留免验证码注册。 */
+  /* 服务端启用了邮箱验证码时，注册必须带 code；未启用时保留免验证码注册。
+   * /api/app/config 把开关放在顶层 auth 里（与 features 平级），旧版本才放在 features.auth，
+   * 两处都兼容，否则服务端强制校验时前端会隐藏「获取验证码」按钮，注册必然被打回。 */
   function emailCodeRequired() {
     if (!cloud || !cloud.config) return true; // 配置还没拉到：先按需要验证码处理，避免注册提交后被服务端打回
-    const features = cloud.config.features;
-    return Boolean(features && features.auth && features.auth.email_code);
+    const top = cloud.config.auth || {};
+    const legacy = (cloud.config.features && cloud.config.features.auth) || {};
+    if (top.email_code !== undefined) return Boolean(top.email_code);
+    if (legacy.email_code !== undefined) return Boolean(legacy.email_code);
+    return true;
   }
 
   async function sendEmailRegisterCode(showError) {
