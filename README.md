@@ -4,7 +4,8 @@
   <img src="build/icon.png" width="96" height="96" alt="EchoQ Interview" />
 </p>
 
-<h1 align="center">应声面试 EchoQ · Interview Copilot（AI面试助手）</h1>
+<h1 align="center">应声面试 EchoQ </h1>
+<h2 align="center">Interview Copilot（AI面试助手）</h2>
 
 <p align="center">
   Interview Copilot / AI面试助手：Windows 桌面面试 / 笔试助手，听清面试官的问题，给出可以直接说出口的回答。<br />
