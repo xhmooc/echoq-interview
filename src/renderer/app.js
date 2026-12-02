@@ -1511,9 +1511,14 @@
     btnListen.classList.toggle('listening', active);
     setDot(active ? 'live' : '', active ? '正在听面试官' : '待启动');
     if (!active) levelBar.style.width = '0%';
-    /* 每轮收音单独做一次“有没有声音”检测，只提示一次。 */
+    /* 每轮收音单独做一次“有没有声音”检测，只提示一次。
+     * 停止收音后必须刷新提示条：否则上一轮留下的「没听到声音」会一直挂在界面上，
+     * 用户明明已经停了收音，却还看到让他检查设备的提示。 */
     if (active) armNoSoundWatch();
-    else resetNoSoundWatch();
+    else {
+      resetNoSoundWatch();
+      updateNotice();
+    }
     syncTranscriptEmpty();
     renderSourceBtn();
     syncIdle();
