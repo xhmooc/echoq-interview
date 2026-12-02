@@ -1,3 +1,5 @@
+[简体中文](README.md) · [English](README.en.md)
+
 <p align="center">
   <img src="build/icon.png" width="96" height="96" alt="EchoQ Interview" />
 </p>
@@ -11,12 +13,16 @@
 <p align="center">
   <a href="https://github.com/xhmooc/echoq-interview/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview?label=release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6" alt="Windows" />
-  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-22c993" alt="License" />
+  <img src="https://img.shields.io/badge/license-MIT-22c993" alt="License" />
 </p>
 
 | 面试演示 | 笔试演示 |
 | --- | --- |
 | ![面试演示](docs/ui/interview.gif) | ![笔试演示](docs/ui/written.gif) |
+
+<p align="center">
+  <img src="docs/promo/overview.gif" alt="应声面试宣传视频" width="640" />
+</p>
 
 一个 Windows 桌面悬浮窗面试 / 笔试助手：实时听清面试官的问题，自动转成文字，并用大模型流式生成「可以直接说出口」的回答；笔试模式下框选题目截图，识别后生成答案。
 
@@ -27,6 +33,16 @@
 - **悬浮窗设计**：置顶、可拖动、鼠标穿透、防录屏隐身
 - **官方接入，登录即用**：回答由官方中转调用大模型生成，登录账号后自动生效，不需要填接口地址或 Key；当前免费使用
 - **可自带 Key（高级，可选）**：大模型、语音识别、笔试视觉识别都可以改用自己接入的 OpenAI 兼容服务；默认仍是官方 / 本机方案，不填 Key 也能直接使用
+
+## 功能速览
+
+| 听得清：面试官的话实时转文字 | 答得出：AI 流式生成能直接说出口的回答 |
+| --- | --- |
+| ![听得清](docs/promo/listen.gif) | ![答得出](docs/promo/answer.gif) |
+
+| 追问也接得住：逐题编号、上下文不丢 | 笔试也稳：框选题目，代码题直接给解法 |
+| --- | --- |
+| ![追问也接得住](docs/promo/followup.gif) | ![笔试也稳](docs/promo/written.gif) |
 
 > 仅用于个人学习与技术面试准备，请在符合当地法律与面试方规定的前提下使用。
 
@@ -103,6 +119,7 @@ Windows 下也可以双击 `launch.vbs`（会隐藏控制台窗口启动）。
 
 - **电脑声音**：抓取扬声器 / 耳机里播放的声音，适合线上面试。开始收音时按系统提示选择要共享的窗口即可
 - **麦克风**：适合线下面试
+- **麦克风回声消除**（设置 → 收音）：默认开启。外放时保持开启，避免把自己回答的声音再收进来形成回声；戴耳机时可关闭，保留更多原声细节。外放且房间回声明显时建议保持开启，宁可略微损失一点原声也不要让识别把回声当成面试官说话
 - **灵敏度 / 断句静音**：环境嘈杂时调高灵敏度，说话停顿多时调大断句静音
 
 ### 语音识别模式
@@ -253,10 +270,6 @@ npx electron . --remote-debugging-port=9221
 
 ## 许可证
 
-本项目采用 [PolyForm Noncommercial License 1.0.0](LICENSE)：源码公开，允许个人学习、研究、试验和非商业用途；未经著作权人书面许可，不得用于商业目的，包括但不限于售卖、付费分发、商业 SaaS 或企业内部商业使用。
+本项目采用 [MIT License](LICENSE)。
 
-这是源码公开（source-available），不是 OSI 定义的开源软件。
-
-许可范围仅覆盖本仓库内的客户端代码与官网静态页面。服务端（账号、计时计费、云端 ASR 与大模型中转、管理后台）为闭源软件，不在本仓库内，也不在本许可授权范围内。
-
-如需商业授权，请先联系著作权人。
+许可范围仅覆盖本仓库内的客户端代码与官网静态页面。服务端（账号、计时计费、云端 ASR 与大模型中转、管理后台）为闭源软件，不在本仓库内，也不在本许可授权范围内。产品名称、Logo 与 EchoQ 云端服务不在授权范围内。

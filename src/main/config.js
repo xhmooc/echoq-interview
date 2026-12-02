@@ -47,12 +47,15 @@ const DEFAULTS = {
     max_segment_s: 14,
     sensitivity: 0.012,
     auto_answer: true,
+    aec: true, // 麦克风回声消除：默认开启保持原行为；戴耳机时可关闭以保留原声细节
     input_device_id: '', // 麦克风设备 ID；空 = 系统默认
     output_device_id: '', // 试听输出设备 ID；空 = 系统默认
   },
   ui: {
     opacity: 1,
     theme: 'light',
+    /* 悬浮窗背景档：none 无底色 / soft 淡底色 / solid 深底色；跟随歌词层独立显示，不受主窗透明度影响。 */
+    floating_bg: 'none',
     content_protection: false, // 防录屏默认关闭：Windows 下并不能可靠拦截，开着反而让用户误以为生效
     guard_rev: 2, // 防录屏默认值版本；旧配置升级时据此关掉一次
     hotkeys: true,
@@ -111,6 +114,7 @@ const DEFAULTS = {
       fontSize: 24,
       locked: false,
       rev: 2,
+      opacity: 1, // 悬浮窗独立不透明度：主窗调暗时仍保持可读，不跟随 ui.opacity
     },
     answer: { // 笔试答案悬浮窗；首次出现在主屏右上角，拖动后记住位置与尺寸
       x: null,

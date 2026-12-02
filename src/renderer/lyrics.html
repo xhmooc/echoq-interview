@@ -21,13 +21,14 @@
       </span>
       <button class="chip-btn page hidden" id="btnPageUp" type="button" title="向上翻看前面的回答">▲</button>
       <button class="chip-btn page hidden" id="btnPageDown" type="button" title="向下翻看后面的回答">▼</button>
-      <span class="chip" id="balanceChip" title="连接状态">
+      <span class="chip" id="balanceChip" title="剩余时长">
         <span class="led" id="balanceLed"></span>
+        <span id="balanceText"></span>
       </span>
       <button class="chip-btn" id="btnAuto" type="button" title="自动回答">
         <span class="led" id="autoLed"></span><span class="label">自动</span>
       </button>
-      <button class="chip-btn" id="btnProtect" type="button" title="防录屏隐身">
+      <button class="chip-btn" id="btnProtect" type="button" title="防录屏隐身（降低被普通录屏捕获的概率）">
         <span class="label">隐身</span>
       </button>
       <button class="chip-btn" id="btnLock" type="button" title="锁定位置与尺寸，避免误拖">
@@ -50,6 +51,13 @@
     </main>
 
     <div class="qlist hidden" id="qList"></div>
+
+    <!-- 常驻拖拽把手：不用等控制带浮出，任何时候都能按住整窗移动。 -->
+    <div class="drag-handle" id="dragHandle" title="按住拖动悬浮窗（也可按住 Alt 拖动任意空白处）">
+      <span></span><span></span><span></span>
+    </div>
+
+    <div class="float-notice hidden" id="floatNotice"></div>
 
     <footer class="control bottom" id="bottomBar">
       <button class="chip-btn strong" id="btnListen" type="button">开始</button>

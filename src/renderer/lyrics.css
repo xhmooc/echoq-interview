@@ -310,6 +310,70 @@ body.locked .grip { opacity: 0.28; }
   overflow: hidden;
 }
 
+/* 常驻拖拽把手：控制带没浮出时也能按住整窗拖动；顶部热区覆盖它，光标靠近就能点。 */
+.drag-handle {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 76px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 6px;
+  background: rgba(12, 14, 20, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  opacity: 0.5;
+  cursor: grab;
+  z-index: 9;
+  transition: opacity 0.16s ease;
+}
+.drag-handle span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+}
+/* 控制带浮出时把手必须让位：把手 z-index 高于控制带，且正好压住「锁定」按钮，
+ * 保留可见就会吞掉这一排按钮的点击。控制带本身就带 cursor: grab，可以正常拖动。 */
+body.inside .drag-handle,
+body.reveal .drag-handle { opacity: 0; pointer-events: none; }
+body.locked .drag-handle { opacity: 0.25; cursor: default; }
+body.dragging .drag-handle { cursor: grabbing; }
+body.light .drag-handle { background: rgba(255, 255, 255, 0.8); border-color: rgba(15, 23, 42, 0.12); }
+body.light .drag-handle span { background: rgba(15, 23, 42, 0.6); }
+
+/* 悬浮窗背景档：独立于主窗透明度，只作用于歌词层。 */
+body.bg-soft .lyrics-layer { background: rgba(8, 10, 16, 0.34); border-radius: 10px; }
+body.bg-solid .lyrics-layer { background: rgba(8, 10, 16, 0.78); border-radius: 10px; }
+body.light.bg-soft .lyrics-layer { background: rgba(255, 255, 255, 0.55); }
+body.light.bg-solid .lyrics-layer { background: rgba(255, 255, 255, 0.85); }
+
+/* 悬浮窗内的临时提示：主窗 toast 同步过来，避免主窗隐藏时看不到失败原因。 */
+.float-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  max-width: 82%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(12, 14, 20, 0.92);
+  color: #f8fafc;
+  font-size: 11.5px;
+  line-height: 1.4;
+  z-index: 20;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.float-notice.err { background: rgba(120, 20, 20, 0.94); }
+.float-notice.hidden { display: none; }
+
+/* 余额只给模糊档位（充足/偏低/不足），不出现倒计时数字。 */
+#balanceText { font-size: 10.5px; letter-spacing: 0.2px; opacity: 0.92; }
+
 /* 右边缘用于调整宽度；锁定后不再响应。 */
 .resize-edge {
   position: absolute;

@@ -278,6 +278,7 @@ async function register(payload) {
       body: {
         email: payload && payload.email,
         password: payload && payload.password,
+        code: (payload && payload.code) || undefined,
         invite_code: (payload && payload.invite_code) || undefined,
       },
     });
@@ -475,6 +476,28 @@ async function smsLogin(payload) {
   }
 }
 
+/* 邮箱验证码：注册/找回共用服务端 /api/auth/email/send，scene 决定用途。 */
+async function sendEmailCode(email, scene) {
+  try {
+    const data = await request('/api/auth/email/send', {
+      method: 'POST',
+      body: {
+        email: String(email || '').trim(),
+        scene: scene === 'reset' ? 'reset' : 'register',
+      },
+    });
+    return {
+      ok: true,
+      scene: data.scene || 'register',
+      expires_in: Number(data.expires_in) || 600,
+      resend_in: Number(data.resend_in) || 60,
+      dev_code: data.dev_code || '',
+    };
+  } catch (err) {
+    return { ok: false, error: friendlyError(err) };
+  }
+}
+
 /* 改密后旧 token 立即失效，必须用响应里的新 token 覆盖本地。 */
 async function changePassword(payload) {
   const plain = token();
@@ -576,7 +599,7 @@ async function deleteAccount(payload) {
 
 module.exports = {
   status, register, login, redeem, logout, startUsage, heartbeatUsage, stopUsage,
-  sendSms, smsLogin, changePassword, resetPassword, inviteInfo, validatePromo,
+  sendSms, sendEmailCode, smsLogin, changePassword, resetPassword, inviteInfo, validatePromo,
   exportAccount, deleteAccount, flushRevocations,
   baseUrl, token, request, friendlyError,
 };

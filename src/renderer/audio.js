@@ -154,6 +154,8 @@
       const inputDeviceId = String(
         (options && (options.input_device_id || options.inputDeviceId)) || ''
       ).trim();
+      /* 回声消除默认开启（行为不变）；外放时可保持，戴耳机时关掉能保留更多原声细节。 */
+      const aec = !(options && options.aec === false);
 
       let stream;
       if (mode === 'mic') {
@@ -161,7 +163,7 @@
           audio: {
             ...(inputDeviceId ? { deviceId: { exact: inputDeviceId } } : {}),
             channelCount: 1,
-            echoCancellation: true,
+            echoCancellation: aec,
             noiseSuppression: true,
             autoGainControl: true,
           },
@@ -529,8 +531,9 @@
       this.publish(head, meta);
     }
 
-    stop(reason) {
+    stop(reason, options) {
       const wasSpeaking = this.speaking;
+      const silent = Boolean(options && options.silent);
       this.active = false;
       // 用户点停止（或音频源断开）时，正在说的这一段也要送去识别，不能整段丢掉。
       if (wasSpeaking) this.finishSegment(reason || 'stop');
@@ -547,7 +550,8 @@
         this.stream.getTracks().forEach((track) => track.stop());
       }
       this.reset();
-      if (wasSpeaking) this.onState('stopped');
+      // 内部重启（切换音源/重新开流）不通知界面，避免误触发停止计费。
+      if (wasSpeaking && !silent) this.onState('stopped');
     }
   }
 

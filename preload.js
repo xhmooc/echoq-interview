@@ -33,12 +33,16 @@ const floatingApi = {
   overlayMove: (point) => ipcRenderer.send('overlay:move', point),
   overlayGrab: (active) => ipcRenderer.send('overlay:grab', active),
   overlayPopover: (open) => ipcRenderer.send('overlay:popover', open),
+  /* 按住 Alt/Ctrl 拖整窗：渲染层从转发来的鼠标事件里读到修饰键，再让主进程临时接管鼠标。 */
+  overlayModifier: (active) => ipcRenderer.send('overlay:modifier', active),
 
   // 主窗推送 + 动作回传
   onMiniEvent: (cb) => listen('mini:event', cb),
   miniReady: () => ipcRenderer.send('mini:ready'),
   miniAction: (action) => ipcRenderer.send('mini:action', action),
   onOverlayHover: (cb) => listen('overlay:hover', cb),
+  /* 主窗 toast 同步到悬浮窗，避免主窗隐藏时看不到操作失败。 */
+  onMiniNotice: (cb) => listen('mini:notice', cb),
 };
 
 const mainApi = {
@@ -51,6 +55,7 @@ const mainApi = {
   authRedeem: (code) => call('auth:redeem', code),
   authLogout: () => call('auth:logout'),
   smsSend: (phone) => call('auth:smsSend', phone),
+  emailSend: (email, scene) => call('auth:emailSend', email, scene),
   smsLogin: (payload) => call('auth:smsLogin', payload),
   changePassword: (payload) => call('auth:changePassword', payload),
   resetPassword: (payload) => call('auth:resetPassword', payload),
@@ -126,11 +131,13 @@ const mainApi = {
   openMini: () => call('mini:open'),
   returnToMain: () => call('mini:return'),
   overlayConfig: (patch) => call('overlay:config', patch),
+  setLyricsOpacity: (value) => call('ui:floatingOpacity', value),
   saveHotkeys: (hotkeys) => call('hotkeys:save', hotkeys),
   pauseHotkeys: (paused) => call('hotkeys:pause', paused),
   onHotkeyMini: (cb) => listen('hotkey:mini', cb),
   onHotkeyQuestion: (cb) => listen('hotkey:question', cb),
   miniPush: (payload) => ipcRenderer.send('mini:push', payload),
+  miniNotice: (message, isError) => ipcRenderer.send('mini:notice', { message: String(message || ''), error: Boolean(isError) }),
   onMiniOpened: (cb) => listen('mini:opened', cb),
   onMiniClosed: (cb) => listen('mini:closed', cb),
   onMiniAction: (cb) => listen('mini:action', cb),

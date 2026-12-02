@@ -53,6 +53,9 @@ let lyricsInteractive = false;
 let lyricsHoverKey = '';
 let lyricsPopover = false;
 let lyricsGrab = false;
+/* 按住 Alt/Ctrl 时整窗临时接管鼠标，拖动结束或超时自动恢复穿透。 */
+let lyricsModifier = false;
+let lyricsModifierTimer = null;
 let lastMiniState = null;
 let quitting = false;
 /* 计费会话：客户端幂等键在首次开始计时时生成，失败重试沿用同一个；
@@ -75,8 +78,8 @@ const LYRICS_MIN_HEIGHT = 180;
 const ONBOARDING_WIDTH = 560;
 const ONBOARDING_HEIGHT = 660;
 // 歌词层默认鼠标穿透，只有光标进入顶部/底部控制带或左右边缘时才接管鼠标。
-const LYRICS_EDGE_ZONE = 34;
-const LYRICS_SIDE_ZONE = 8;
+const LYRICS_EDGE_ZONE = 46;
+const LYRICS_SIDE_ZONE = 12;
 const LYRICS_REVEAL_MS = 3000;
 // 歌词层排版版本：升级后重排一次尺寸与字号，避免旧配置继续裁字。
 const LYRICS_LAYOUT_REV = 2;
@@ -250,6 +253,7 @@ function migrateLyricsLayout() {
         fontSize: LYRICS_DEFAULT_FONT,
         locked: Boolean(saved.locked),
         rev: LYRICS_LAYOUT_REV,
+        opacity: Math.min(1, Math.max(0.4, Number(saved.opacity) || 1)),
       },
     },
   });
@@ -282,6 +286,7 @@ function saveFloatingBounds() {
     payload.fontSize = Number(current.fontSize) || LYRICS_DEFAULT_FONT;
     payload.locked = Boolean(current.locked);
     payload.rev = LYRICS_LAYOUT_REV;
+    payload.opacity = Math.min(1, Math.max(0.4, Number(current.opacity) || 1));
   }
   try {
     config.save({ window: { [spec.key]: payload } });
@@ -309,8 +314,21 @@ function applyUiToWindows(settings) {
   for (const target of [win, mini]) {
     if (!target || target.isDestroyed()) continue;
     target.setContentProtection(Boolean(settings.ui.content_protection));
-    target.setOpacity(Number(settings.ui.opacity) || 1);
   }
+  /* 主窗透明度只作用于主窗；悬浮窗有自己的 window.lyrics.opacity，
+   * 否则主窗调暗时歌词层也跟着变透明，开会时看不清字。 */
+  if (win && !win.isDestroyed()) win.setOpacity(Number(settings.ui.opacity) || 1);
+  if (mini && !mini.isDestroyed()) {
+    mini.setOpacity(miniMode === 'lyrics'
+      ? floatingOpacity(settings)
+      : (Number(settings.ui.opacity) || 1));
+  }
+}
+
+function floatingOpacity(settings) {
+  const saved = Number(((settings.window || {}).lyrics || {}).opacity);
+  if (!Number.isFinite(saved) || saved <= 0) return 1;
+  return Math.min(1, Math.max(0.4, saved));
 }
 
 function lyricsWindow() {
@@ -348,8 +366,8 @@ function tickLyricsHover() {
   );
   lyricsInside = inside;
   lyricsHot = hot;
-  // 拖动、调宽、题目列表打开时也要临时接管鼠标，否则拖到一半会恢复穿透。
-  const interactive = hot || lyricsPopover || lyricsGrab;
+  // 拖动、调宽、题目列表打开、快捷键唤出、按住修饰键时都要临时接管鼠标，否则拖到一半会恢复穿透。
+  const interactive = hot || lyricsPopover || lyricsGrab || lyricsModifier || Date.now() < lyricsRevealUntil;
   if (interactive !== lyricsInteractive) {
     lyricsInteractive = interactive;
     target.setIgnoreMouseEvents(!interactive, { forward: true });
@@ -380,6 +398,9 @@ function stopLyricsHover() {
   lyricsInteractive = false;
   lyricsPopover = false;
   lyricsGrab = false;
+  lyricsModifier = false;
+  clearTimeout(lyricsModifierTimer);
+  lyricsModifierTimer = null;
   lyricsHoverKey = '';
 }
 
@@ -463,7 +484,8 @@ function createFloatingWindow(settings, mode) {
   created.setAlwaysOnTop(true, 'screen-saver');
   created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   created.setContentProtection(Boolean(settings.ui.content_protection));
-  created.setOpacity(Number(settings.ui.opacity) || 1);
+  /* 歌词层用独立透明度；控制面板是完整界面，跟随主窗设置。 */
+  created.setOpacity(lyrics ? floatingOpacity(settings) : (Number(settings.ui.opacity) || 1));
   if (lyrics) created.setIgnoreMouseEvents(true, { forward: true });
   if (!saved) placeFloating(created, mode);
   created.loadFile(path.join(__dirname, 'src', 'renderer', lyrics ? 'lyrics.html' : 'mini.html'));
@@ -546,7 +568,7 @@ function openMiniWindow(mode = 'lyrics') {
       target.setBounds(next);
     }
     target.setContentProtection(Boolean(settings.ui.content_protection));
-    target.setOpacity(Number(settings.ui.opacity) || 1);
+    target.setOpacity(nextMode === 'lyrics' ? floatingOpacity(settings) : (Number(settings.ui.opacity) || 1));
     if (nextMode === 'lyrics') {
       target.setIgnoreMouseEvents(true, { forward: true });
       target.setFocusable(false);
@@ -702,7 +724,12 @@ function createWindow() {
     bootMark('window-shown');
     console.log('[win] shown');
   });
-  win.webContents.once('did-finish-load', () => bootMark('page-loaded'));
+  win.webContents.once('did-finish-load', () => {
+    bootMark('page-loaded');
+    /* 页面加载完成后重新注册一次：注册结果会补发给渲染层，
+     * 否则首次注册早于页面监听时，被占用的快捷键在设置页永远不显示。 */
+    registerHotkeys();
+  });
 
   let boundsTimer = null;
   const rememberBounds = () => {
@@ -783,7 +810,9 @@ function runHotkey(action) {
       const target = mini && !mini.isDestroyed() ? mini : win;
       if (!target || target.isDestroyed()) return;
       if (target.isVisible()) {
-        target.hide();
+        /* 没有托盘时隐藏窗口会让用户彻底找不到入口，改为最小化。 */
+        if (!tray && !lyricsWindow()) target.minimize();
+        else target.hide();
         return;
       }
       if (lyricsWindow()) {
@@ -831,7 +860,7 @@ function runHotkey(action) {
 }
 
 /* 快捷键全部来自配置，保存后立即重新注册，不再写死在代码里。 */
-function registerHotkeys() {
+function registerHotkeys(silent) {
   globalShortcut.unregisterAll();
   const hotkeys = config.load().hotkeys || {};
   const failed = [];
@@ -847,7 +876,7 @@ function registerHotkeys() {
     if (!ok) failed.push(accel);
   }
   console.log('[hotkeys]', { total: Object.keys(hotkeys).length, failed });
-  if (failed.length && win && !win.isDestroyed() && !win.webContents.isLoading()) {
+  if (!silent && failed.length && win && !win.isDestroyed() && !win.webContents.isLoading()) {
     win.webContents.send('hotkey:error', failed);
   }
   return failed;
@@ -956,7 +985,7 @@ app.on('before-quit', (event) => {
     console.log('[app] before-quit');
     return;
   }
-  /* 退出路径补结算：最多等 1.2 秒，超时或网络失败照常退出，不能卡住关窗。 */
+  /* 退出路径补结算：客户端已尽力先 stop，这里兜底最多等 4 秒，超时或网络失败照常退出。 */
   usageQuitSettled = true;
   event.preventDefault();
   const sessionId = activeUsage.sessionId;
@@ -972,7 +1001,7 @@ app.on('before-quit', (event) => {
   const timer = setTimeout(() => {
     console.warn('[usage] quit settle timeout, continue quit');
     finish();
-  }, 1200);
+  }, 4000);
   console.log('[usage] before-quit stop', sessionId);
   Promise.resolve()
     .then(() => auth.stopUsage(sessionId))
@@ -1045,6 +1074,7 @@ handleIpc('auth:logout', () => {
 
 /* 账号能力：短信登录、改密、找回、邀请、优惠码、导出与注销（后端 1.3.0）。 */
 handleIpc('auth:smsSend', (event, phone) => auth.sendSms(phone));
+handleIpc('auth:emailSend', (event, email, scene) => auth.sendEmailCode(email, scene));
 handleIpc('auth:smsLogin', (event, payload) => {
   cloud.invalidate();
   return auth.smsLogin(payload);
@@ -1156,13 +1186,14 @@ handleIpc('orders:pay', (event, orderNo) => orders.pay(orderNo));
 handleIpc('orders:open', (event, url) => orders.openExternal(url));
 
 handleIpc('usage:start', async () => {
-  /* ASR 还没就绪时先把开始请求排队等待，而不是让用户看到「识别不可用」再手动重试。
-   * 等待失败也继续计时，后续转写会给出明确错误。 */
+  /* ASR 还没就绪时先尝试拉起引擎；失败也要让界面看到原因，而不是静默开始一个听不到字的会话。 */
+  let asrError = '';
   if (config.load().asr.provider === 'llama' && asr.available() && !asr.status().ready) {
     try {
       await asr.ensureServer();
     } catch (err) {
-      console.warn('[usage] ASR 等待就绪失败，继续开始：', err.message);
+      asrError = String((err && err.message) || '本地识别引擎启动失败');
+      console.warn('[usage] ASR 等待就绪失败：', asrError);
     }
   }
   /* 同一次开始计时的重试（断线/响应丢失）必须复用同一个幂等键，避免新建会话顶掉旧的。 */
@@ -1172,7 +1203,7 @@ handleIpc('usage:start', async () => {
     activeUsage = { sessionId: Number(result.session_id), clientId: usageClientId };
     console.log('[usage] start', activeUsage.sessionId, result.resumed ? 'resumed' : 'new');
   }
-  return result;
+  return asrError ? { ...result, asr_error: asrError } : result;
 });
 handleIpc('usage:heartbeat', (event, sessionId) => auth.heartbeatUsage(sessionId));
 handleIpc('usage:stop', async (event, sessionId) => {
@@ -1437,6 +1468,14 @@ ipcMain.on('mini:push', (event, payload) => {
   lastMiniState = payload;
   if (mini && !mini.isDestroyed()) mini.webContents.send('mini:event', payload);
 });
+/* 主窗提示同步进悬浮窗：主窗隐藏时用户只能看到小窗。 */
+ipcMain.on('mini:notice', (event, payload) => {
+  if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+  if (!mini || mini.isDestroyed()) return;
+  const message = String((payload && payload.message) || '').slice(0, 200);
+  if (!message) return;
+  mini.webContents.send('mini:notice', { message, error: Boolean(payload && payload.error) });
+});
 ipcMain.on('mini:ready', (event) => {
   if (!mini || mini.isDestroyed() || event.sender !== mini.webContents) return;
   if (lastMiniState) mini.webContents.send('mini:event', lastMiniState);
@@ -1446,6 +1485,17 @@ ipcMain.on('mini:action', (event, action) => {
   if (!mini || mini.isDestroyed() || event.sender !== mini.webContents) return;
   if (win && !win.isDestroyed()) win.webContents.send('mini:action', action);
 });
+/* 悬浮窗独立透明度：只改歌词层，不影响主窗，避免主窗调暗后歌词看不清。 */
+handleIpc('ui:floatingOpacity', (event, value) => {
+  if (!isMainSender(event)) return { ok: false };
+  const current = ((config.load().window || {}).lyrics) || {};
+  const opacity = Math.min(1, Math.max(0.4, Number(value) || 1));
+  config.save({ window: { lyrics: { ...current, opacity, rev: LYRICS_LAYOUT_REV } } });
+  const target = lyricsWindow();
+  if (target) target.setOpacity(opacity);
+  return { ok: true, opacity };
+});
+
 /* 歌词层字号与锁定：合并保存，必须保留当前位置和尺寸。 */
 handleIpc('overlay:config', (event, patch) => {
   const target = lyricsWindow();
@@ -1460,14 +1510,18 @@ handleIpc('overlay:config', (event, patch) => {
     fontSize: Math.min(48, Math.max(14, Number(current.fontSize) || LYRICS_DEFAULT_FONT)),
     locked: Boolean(current.locked),
     rev: LYRICS_LAYOUT_REV,
+    opacity: Math.min(1, Math.max(0.4, Number(current.opacity) || 1)),
   };
   if (patch && typeof patch === 'object') {
     const size = Number(patch.fontSize);
     if (Number.isFinite(size)) next.fontSize = Math.min(48, Math.max(14, Math.round(size)));
     if ('locked' in patch) next.locked = Boolean(patch.locked);
+    const opacity = Number(patch.opacity);
+    if (Number.isFinite(opacity)) next.opacity = Math.min(1, Math.max(0.4, opacity));
   }
   config.save({ window: { lyrics: next } });
   target.setResizable(!next.locked);
+  target.setOpacity(next.opacity);
   return { ok: true, lyrics: next };
 });
 /* 歌词层右边缘拖动调宽：窗口拦不住鼠标时由主进程统一改 bounds。 */
@@ -1512,13 +1566,38 @@ ipcMain.on('overlay:move', (event, point) => {
 ipcMain.on('overlay:grab', (event, active) => {
   const target = lyricsWindow();
   if (!target || event.sender !== target.webContents) return;
-  if (active) beginLyricsGrab();
-  else endLyricsGrab();
+  if (active) {
+    beginLyricsGrab();
+  } else {
+    endLyricsGrab();
+    /* 拖动结束就恢复穿透，修饰键状态不再延续。 */
+    lyricsModifier = false;
+    clearTimeout(lyricsModifierTimer);
+    lyricsModifierTimer = null;
+    tickLyricsHover();
+  }
 });
 ipcMain.on('overlay:popover', (event, open) => {
   const target = lyricsWindow();
   if (!target || event.sender !== target.webContents) return;
   lyricsPopover = Boolean(open);
+  tickLyricsHover();
+});
+/* 按住 Alt/Ctrl：临时接管鼠标，让用户能在窗口任意位置按住拖动整窗。 */
+ipcMain.on('overlay:modifier', (event, active) => {
+  const target = lyricsWindow();
+  if (!target || event.sender !== target.webContents) return;
+  lyricsModifier = Boolean(active);
+  clearTimeout(lyricsModifierTimer);
+  lyricsModifierTimer = null;
+  if (lyricsModifier) {
+    /* 修饰键松开的 keyup 在穿透窗口里收不到，用超时兜底恢复穿透；拖动中由 grab 维持接管。 */
+    lyricsModifierTimer = setTimeout(() => {
+      if (lyricsGrab) return;
+      lyricsModifier = false;
+      tickLyricsHover();
+    }, 8000);
+  }
   tickLyricsHover();
 });
 /* 记录快捷键时先暂停全局注册，否则原组合会被全局拦截，无法录进输入框。 */
@@ -1536,7 +1615,8 @@ handleIpc('hotkeys:save', (event, patch) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents) {
     return { ok: false, failed: [] };
   }
-  const allowed = ['mini', 'reveal', 'prev', 'next', 'hide', 'ask', 'clear'];
+  // 桌面捕获与作答是笔试模式的核心快捷键，必须和主窗快捷键一起保存并立即重注册。
+  const allowed = ['mini', 'reveal', 'prev', 'next', 'hide', 'ask', 'clear', 'capture', 'answer'];
   const current = config.load().hotkeys || {};
   const next = {};
   for (const key of allowed) {
@@ -1546,7 +1626,8 @@ handleIpc('hotkeys:save', (event, patch) => {
     next[key] = value;
   }
   const saved = config.save({ hotkeys: next });
-  const failed = registerHotkeys();
+  /* 结果通过返回值交给设置页显示，避免和 hotkey:error 提示重复弹两次。 */
+  const failed = registerHotkeys(true);
   return { ok: true, hotkeys: saved.hotkeys, failed };
 });
 
@@ -1556,9 +1637,8 @@ handleIpc('win:set', (event, action, value) => {
     case 'onboarding':
       return setOnboardingSize(Boolean(value));
     case 'opacity':
-      for (const target of [win, mini]) {
-        if (target && !target.isDestroyed()) target.setOpacity(Number(value));
-      }
+      /* 主窗透明度不改悬浮窗：歌词层有自己的档位，避免被主窗调暗到看不清。 */
+      if (win && !win.isDestroyed()) win.setOpacity(Number(value));
       break;
     case 'protect':
       for (const target of [win, mini]) {
@@ -1569,7 +1649,13 @@ handleIpc('win:set', (event, action, value) => {
       toggleClickThrough();
       return clickThrough;
     case 'hide':
-      win.hide();
+      /* 托盘创建失败时没有恢复入口，隐藏会让窗口再也找不回来，退回最小化。 */
+      if (tray) {
+        win.hide();
+      } else {
+        win.minimize();
+        return { minimized: true };
+      }
       break;
     case 'quit':
       app.quit();

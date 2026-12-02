@@ -13,6 +13,10 @@ build/.engine.zip
 *.blockmap
 shot*.png
 screenshots/
+# 宣传视频制作中间产物（node_modules/源视频/日志），成品动图在 docs/promo/
+promo-video/
+# 后续版本可行性原型与说明（内部研发产物，不入公开仓库）
+prototypes/
 .screenshots/
 .trae-html-share-packages/
 server/data/
@@ -22,8 +26,19 @@ server/
 HANDOVER.md
 FEATURE-PLAN.md
 CHANGELOG.md
+RELEASE-PLAN.md
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+# SEO 提交凭证（Google 服务账号等，不入库）
+website/seo/
+website/seo-secrets.json
+# 本地数据库与用户数据（客户端/CI 均不应入库）
+*.db
+*.sqlite
+*.sqlite3
+# 仓库外的一次性验证脚本、临时产物
+tmp/
+.tmp/

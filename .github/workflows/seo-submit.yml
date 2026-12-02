@@ -1,0 +1,41 @@
+name: SEO Submit
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 提交目标
+        type: choice
+        default: all
+        options:
+          - all
+          - indexnow
+          - baidu
+          - google
+  schedule:
+    # 每周一 10:00（北京时间）自动提交一次 IndexNow
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 检查线上 robots / sitemap / 密钥状态
+        continue-on-error: true
+        run: node website/tools/seo-submit.mjs check
+
+      - name: 提交 URL
+        run: node website/tools/seo-submit.mjs ${{ github.event.inputs.target || 'indexnow' }}
+        env:
+          BAIDU_TOKEN: ${{ secrets.BAIDU_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}

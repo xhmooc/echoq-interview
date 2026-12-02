@@ -53,8 +53,24 @@
       const tone = info.tone === 'bad' || info.tone === 'warn' ? info.tone : (info.network || 'guest');
       led.className = `led ${tone}`;
     }
+    const text = $('balanceText');
+    if (text) text.textContent = info.text || '';
     const chip = $('balanceChip');
-    if (chip) chip.title = info.title || '连接状态';
+    if (chip) chip.title = info.title || '剩余时长';
+  }
+
+  /* 主窗 toast 同步过来：主窗隐藏时也能看到操作失败原因。 */
+  let noticeTimer = null;
+  function showNotice(payload) {
+    const el = $('floatNotice');
+    if (!el) return;
+    const message = String((payload && payload.message) || '').trim();
+    if (!message) return;
+    el.textContent = message;
+    el.classList.toggle('err', Boolean(payload && payload.error));
+    el.classList.remove('hidden');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.classList.add('hidden'), 4200);
   }
 
   function renderAnswer(answer, streaming) {
@@ -179,6 +195,10 @@
     if (!next || next.type !== 'state') return;
     state = next;
     document.body.classList.toggle('light', next.theme !== 'dark');
+    /* 背景档由主窗下发，和主窗透明度互不影响。 */
+    const bg = next.floatingBg === 'soft' || next.floatingBg === 'solid' ? next.floatingBg : 'none';
+    document.body.classList.toggle('bg-soft', bg === 'soft');
+    document.body.classList.toggle('bg-solid', bg === 'solid');
 
     const dot = $('statusDot');
     const tone = next.status === 'error'
@@ -199,7 +219,9 @@
     $('btnAuto').classList.toggle('on', Boolean(next.autoAnswer));
     $('autoLed').className = `led${next.autoAnswer ? ' online' : ''}`;
     $('btnProtect').classList.toggle('on', Boolean(next.protect));
-    $('btnProtect').title = next.protect ? '防录屏已开启，点击关闭' : '开启防录屏隐身';
+    $('btnProtect').title = next.protect
+      ? '防录屏已开启（降低被普通录屏捕获的概率），点击关闭'
+      : '开启防录屏隐身（降低被普通录屏捕获的概率）';
 
     renderBalance(next.balance);
 
@@ -319,6 +341,7 @@
   /* 自定义拖动/调宽：pointerdown 明确进入 grab，pointerup/失焦/失去捕获都算结束。
    * 主进程在 grab 期间暂停光标轮询，不会再把窗口切回穿透。 */
   const topBar = $('topBar');
+  const dragHandle = $('dragHandle');
   const edge = $('resizeEdge');
   let session = null;
   let moveFrame = 0;
@@ -352,15 +375,26 @@
     api.overlayGrab(false);
   }
 
-  topBar.addEventListener('pointerdown', (event) => {
+  /* 从任意元素发起拖动：pointer capture 挂在触发元素上，拖出窗口也不会丢。 */
+  function startMove(event, element) {
     if (!beginSession('move', event, {
       x: event.screenX, y: event.screenY, wx: window.screenX, wy: window.screenY,
     })) return;
-    try { topBar.setPointerCapture(event.pointerId); } catch (err) { /* 忽略 */ }
-  });
+    try { element.setPointerCapture(event.pointerId); } catch (err) { /* 忽略 */ }
+  }
+
+  topBar.addEventListener('pointerdown', (event) => startMove(event, topBar));
+  if (dragHandle) dragHandle.addEventListener('pointerdown', (event) => startMove(event, dragHandle));
   edge.addEventListener('pointerdown', (event) => {
     if (!beginSession('resize', event, { x: event.screenX, width: window.innerWidth })) return;
     try { edge.setPointerCapture(event.pointerId); } catch (err) { /* 忽略 */ }
+  });
+
+  /* 按住 Alt/Ctrl 时，窗口内任意可点处都能整窗拖动，不用非要抓顶部把手。 */
+  document.addEventListener('pointerdown', (event) => {
+    if (!event.altKey && !event.ctrlKey) return;
+    if (session) return;
+    startMove(event, document.body);
   });
 
   window.addEventListener('pointermove', (event) => {
@@ -378,7 +412,24 @@
   window.addEventListener('pointercancel', endSession);
   window.addEventListener('blur', endSession);
   topBar.addEventListener('lostpointercapture', endSession);
+  if (dragHandle) dragHandle.addEventListener('lostpointercapture', endSession);
   edge.addEventListener('lostpointercapture', endSession);
+
+  /* 穿透状态下主进程仍会把 mousemove 转发进来：读到修饰键就让主进程临时接管鼠标，
+   * 这样按住 Alt/Ctrl 可以拖整窗，不用先去抓边缘。 */
+  let modActive = false;
+  const setModifier = (active) => {
+    if (active === modActive) return;
+    modActive = active;
+    if (typeof api.overlayModifier === 'function') api.overlayModifier(active);
+  };
+  document.addEventListener('mousemove', (event) => {
+    setModifier(Boolean(event.altKey || event.ctrlKey));
+  });
+  window.addEventListener('pointerup', () => setModifier(false));
+  window.addEventListener('blur', () => setModifier(false));
+
+  api.onMiniNotice((payload) => showNotice(payload));
 
   api.onOverlayHover((data) => {
     document.body.classList.toggle('inside', Boolean(data && data.inside));

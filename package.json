@@ -1,6 +1,6 @@
 {
   "name": "interview-copilot-pro",
-  "version": "0.3.4",
+  "version": "0.3.0",
   "private": true,
   "description": "应声面试（EchoQ Interview）：实时听清面试官的问题，给出可以直接说出口的回答",
   "main": "main.js",
@@ -13,7 +13,11 @@
     "predist": "npm run prepare-engine",
     "prepack": "npm run prepare-engine",
     "pack": "electron-builder --win --dir",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win --publish never",
+    "seo:check": "node website/tools/seo-submit.mjs check",
+    "seo:indexnow": "node website/tools/seo-submit.mjs indexnow",
+    "seo:baidu": "node website/tools/seo-submit.mjs baidu",
+    "seo:submit": "node website/tools/seo-submit.mjs all"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -83,10 +87,10 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "应声面试",
-      "artifactName": "${productName}-${version}-setup.${ext}"
+      "artifactName": "应声面试 Pro-${version}-setup.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "应声面试 Pro-${version}-portable.${ext}"
     }
   },
   "dependencies": {
