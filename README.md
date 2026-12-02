@@ -4,15 +4,15 @@
   <img src="build/icon.png" width="96" height="96" alt="EchoQ Interview" />
 </p>
 
-<h1 align="center">应声面试 · EchoQ-Interview</h1>
+<h1 align="center">应声面试 EchoQ · Interview Copilot（AI面试助手）</h1>
 
 <p align="center">
-  Windows 桌面面试 / 笔试助手：听清面试官的问题，给出可以直接说出口的回答。<br />
+  Interview Copilot / AI面试助手：Windows 桌面面试 / 笔试助手，听清面试官的问题，给出可以直接说出口的回答。<br />
   An AI interview copilot for Windows — real-time transcription with answers you can say out loud.
 </p>
 
 <p align="center">
-  <a href="https://github.com/xhmooc/echoq-interview/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview?label=release" alt="Release" /></a>
+  <a href="https://github.com/xhmooc/echoq-interview-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview-copilot?label=release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6" alt="Windows" />
   <img src="https://img.shields.io/badge/license-MIT-22c993" alt="License" />
 </p>
@@ -58,7 +58,7 @@ EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
 
 ## 下载
 
-- [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest)
+- [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest)
 - [官网下载页](https://job.echoq.cn/#download)
 
 ## 文档分工
@@ -76,7 +76,7 @@ EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
 
 ### 方式一：直接下载安装包（推荐）
 
-到 [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest) 下载（也可以在[官网下载页](https://job.echoq.cn/#download)下载）：
+到 [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest) 下载（也可以在[官网下载页](https://job.echoq.cn/#download)下载）：
 
 - `yingsheng-<版本>-setup.exe`：安装版，带桌面快捷方式
 - `yingsheng-<版本>-portable.exe`：免安装，双击即用
