@@ -232,6 +232,23 @@ function decodeAudio(text) {
   return body.trim();
 }
 
+/* Qwen3-ASR 在底噪/极短音频上偶尔会把发给它的提示词原样回吐
+ * （例如「这是「前端」岗位的面试；听到下列术语…」），如果不拦截，
+ * 转写区会出现整段提示词和热词表，还会被当成句子继续往下处理。
+ * 只丢弃含明确指令句或大段热词罗列的结果；正常口述不会出现这些写法。 */
+function dropPromptEcho(text) {
+  const body = String(text || '').trim();
+  if (!body) return '';
+  if (/只输出转写文本|忠实转写|听到下列术语或相近发音时|请优先写成这些写法/.test(body)) return '';
+  if (/这是「[^」]{1,40}」岗位的面试/.test(body)) return '';
+  const words = hotwordWords();
+  if (words.length >= 6 && body.includes('、')) {
+    const hit = words.filter((word) => body.includes(word)).length;
+    if (hit >= 6 && hit >= Math.ceil(words.length * 0.5)) return '';
+  }
+  return body;
+}
+
 /* 岗位热词：每行一个，也支持逗号/顿号分隔，最多取 60 个，避免提示词过长拖慢识别。 */
 function hotwordHint() {
   const settings = config.load();
@@ -295,7 +312,7 @@ async function transcribeLlamaOnce(wav) {
     throw new Error(`本地 ASR 转写失败（HTTP ${response.status}）：${detail}`);
   }
   const payload = await response.json();
-  return decodeAudio(payload.choices?.[0]?.message?.content || '');
+  return dropPromptEcho(decodeAudio(payload.choices?.[0]?.message?.content || ''));
 }
 
 async function transcribeLlama(wav) {
