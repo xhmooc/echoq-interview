@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xhmooc/echoq-interview-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview-copilot?label=release" alt="Release" /></a>
+  <a href="https://github.com/xhmooc/echoq-interview/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview?label=release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6" alt="Windows" />
   <img src="https://img.shields.io/badge/license-MIT-22c993" alt="License" />
 </p>
@@ -57,7 +57,7 @@ The server side of both products (accounts, timing and billing, cloud ASR and LL
 
 ## Download
 
-- [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest)
+- [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest)
 - [Official download page](https://job.echoq.cn/#download)
 
 ## Documentation
@@ -75,7 +75,7 @@ Each fact is maintained in one place only; other documents link to it:
 
 ### Option 1: download the installer (recommended)
 
-Download from [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest) (or from the [official download page](https://job.echoq.cn/#download)):
+Download from [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest) (or from the [official download page](https://job.echoq.cn/#download)):
 
 - `yingsheng-<version>-setup.exe`: installer with a desktop shortcut
 - `yingsheng-<version>-portable.exe`: portable build, double-click to run

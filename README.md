@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xhmooc/echoq-interview-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview-copilot?label=release" alt="Release" /></a>
+  <a href="https://github.com/xhmooc/echoq-interview/releases/latest"><img src="https://img.shields.io/github/v/release/xhmooc/echoq-interview?label=release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6" alt="Windows" />
   <img src="https://img.shields.io/badge/license-MIT-22c993" alt="License" />
 </p>
@@ -58,7 +58,7 @@ EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
 
 ## 下载
 
-- [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest)
+- [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest)
 - [官网下载页](https://job.echoq.cn/#download)
 
 ## 文档分工
@@ -76,7 +76,7 @@ EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
 
 ### 方式一：直接下载安装包（推荐）
 
-到 [GitHub Releases](https://github.com/xhmooc/echoq-interview-copilot/releases/latest) 下载（也可以在[官网下载页](https://job.echoq.cn/#download)下载）：
+到 [GitHub Releases](https://github.com/xhmooc/echoq-interview/releases/latest) 下载（也可以在[官网下载页](https://job.echoq.cn/#download)下载）：
 
 - `yingsheng-<版本>-setup.exe`：安装版，带桌面快捷方式
 - `yingsheng-<版本>-portable.exe`：免安装，双击即用
