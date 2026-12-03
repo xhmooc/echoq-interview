@@ -69,7 +69,6 @@ EchoQ 目前有两款 Windows 桌面工具，分别独立维护：
 | --- | --- |
 | 产品使用、安装、客户端配置、隐私、构建 | 本文件（[README.md](README.md)） |
 | 测试方法、VAD/断句/判题用例、延迟拆解、回归清单 | [TESTING.md](TESTING.md) |
-| 服务端（账号、计时计费、云端中转、管理后台） | 闭源，不随本仓库提供 |
 | 参与开发、提交规范、分支与评审要求 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## 快速开始
