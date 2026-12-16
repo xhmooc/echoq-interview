@@ -966,4 +966,5 @@ function shutdown() {
 
 module.exports = {
   init, captureAndSolve, solve, toggleAnswer, hideAnswer, showAnswer, syncMode, shutdown,
+  localOcr, tidyOcr,
 };

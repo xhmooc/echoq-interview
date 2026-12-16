@@ -2356,42 +2356,63 @@
     }
   }
 
-  /* ---------- 简历上传识别 ---------- */
+  /* ---------- 简历 / 大纲上传识别 ---------- */
+  const RESUME_HINT_DEFAULT = '支持 txt / md / docx / pdf（扫描版自动本地 OCR）';
+  let resumeHintEl = null;
+  let resumeBusy = false;
+
+  api.onResumeProgress((progress) => {
+    if (resumeHintEl && progress && progress.text) resumeHintEl.textContent = progress.text;
+  });
+
   async function uploadResume(targetId, hintId) {
+    if (resumeBusy) {
+      toast('正在识别文件，请稍候', true);
+      return;
+    }
     const hint = $(hintId);
+    resumeHintEl = hint;
     if (hint) hint.textContent = '识别中…';
-
-    let result;
+    resumeBusy = true;
     try {
-      result = await api.pickResume();
-    } catch (err) {
-      if (hint) hint.textContent = '识别失败';
-      toast(err.message, true);
-      return;
-    }
+      let result;
+      try {
+        result = await api.pickResume();
+      } catch (err) {
+        if (hint) hint.textContent = '识别失败';
+        toast(err.message, true);
+        return;
+      }
 
-    if (!result || result.canceled) {
-      if (hint) hint.textContent = '支持 txt / md / docx / pdf';
-      return;
-    }
-    if (!result.ok) {
-      if (hint) hint.textContent = '识别失败';
-      toast(result.error || '文件读取失败', true);
-      return;
-    }
+      if (!result || result.canceled) {
+        if (hint) hint.textContent = RESUME_HINT_DEFAULT;
+        return;
+      }
+      if (!result.ok) {
+        if (hint) hint.textContent = '识别失败';
+        toast(result.error || '文件读取失败', true);
+        return;
+      }
 
-    const target = $(targetId);
-    if (target) target.value = result.text;
-    const mirror = {
-      profileResume: 'obProfileResume',
-      obProfileResume: 'profileResume',
-      profileSyllabus: 'obProfileSyllabus',
-      obProfileSyllabus: 'profileSyllabus',
-    }[targetId];
-    const other = mirror ? $(mirror) : null;
-    if (other) other.value = result.text;
-    if (hint) hint.textContent = `已识别 ${result.text.length} 字 · ${result.name}`;
-    toast(`已识别「${result.name}」，共 ${result.text.length} 字`);
+      const target = $(targetId);
+      if (target) target.value = result.text;
+      const mirror = {
+        profileResume: 'obProfileResume',
+        obProfileResume: 'profileResume',
+        profileSyllabus: 'obProfileSyllabus',
+        obProfileSyllabus: 'profileSyllabus',
+      }[targetId];
+      const other = mirror ? $(mirror) : null;
+      if (other) other.value = result.text;
+      const ocrTag = result.ocr ? ' · 本地 OCR' : '';
+      if (hint) hint.textContent = `已识别 ${result.text.length} 字 · ${result.name}${ocrTag}`;
+      toast(result.ocr
+        ? `已通过本地 OCR 识别「${result.name}」，共 ${result.text.length} 字`
+        : `已识别「${result.name}」，共 ${result.text.length} 字`);
+    } finally {
+      resumeBusy = false;
+      if (resumeHintEl === hint) resumeHintEl = null;
+    }
   }
 
   /* ---------- 账号 / 时长计费 ---------- */

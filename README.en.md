@@ -85,7 +85,7 @@ On first launch a setup wizard walks you through four steps (you can also sign i
 1. **Speech recognition**: the default is "On-device recognition" (the engine is bundled). Pick a model size and click **Download on-device model** (small / medium / large, about 0.9 / 2.4 / 4.4 GB, recommended based on your memory, resumable). You can also switch to "Cloud recognition" and use it right after signing in, with no download. Advanced users can enter their own recognition service key in Settings
 2. **Answer generation**: the default is official access. Sign in and it works — no endpoint or key needed. Currently free. You can also switch to "Custom key" and fill in your own OpenAI-compatible endpoint, key, and model name; requests bypass the official relay and do not consume official minutes
 3. **Profession / role**: choose the closest role to add high-frequency domain terms for your field and improve recognition accuracy. Choose "General" if unsure
-4. **Profile** (optional): paste your role and resume highlights for answers that fit your experience better
+4. **Profile** (optional): paste your role and resume highlights for answers that fit your experience better. You can also upload txt / md / docx / pdf files for automatic extraction; for scanned PDFs the app prompts to download a local OCR model and recognizes pages on-device
 
 Click "Later" to skip; you can continue any time from **Settings** in the top-right corner. When everything is ready, go back to the main window and click **Start listening to the interviewer**.
 
@@ -195,7 +195,8 @@ src/main/llm.js          Official relay (OpenAI-compatible) streaming generation
 src/main/auth.js         Sign-in, SMS, token storage
 src/main/cloud.js        Read-only cache of cloud config / models / hotword libraries
 src/main/orders.js       Plans, orders, and payment links
-src/main/resume.js       Resume / outline document parsing
+src/main/resume.js       Resume / outline document parsing (txt / md / docx / pdf)
+src/main/pdf-ocr.js      Local OCR for scanned PDFs (Windows PDF rendering + Indra / system OCR)
 src/main/hardware.js     Hardware detection and model size recommendations
 src/main/written.js      Written test: screenshot selection, multi-question split, local / cloud OCR, answer overlay
 src/main/indra.js        Written test: Indra ONNX recognition (model download / verify + local inference)

@@ -1,6 +1,6 @@
 {
   "name": "interview-copilot-pro",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "description": "应声面试（EchoQ Interview）：实时听清面试官的问题，给出可以直接说出口的回答",
   "main": "main.js",
@@ -95,6 +95,7 @@
   },
   "dependencies": {
     "onnxruntime-node": "^1.31.1",
+    "pdfjs-dist": "^3.11.174",
     "ppu-indra-ocr": "^0.2.2",
     "qrcode": "^1.5.4"
   }

@@ -116,6 +116,7 @@ const mainApi = {
   onWrittenCaptureRequest: (cb) => listen('written:capture-request', cb),
   openFolder: (kind) => call('app:open', kind),
   pickResume: () => call('resume:pick'),
+  onResumeProgress: (cb) => listen('resume:progress', cb),
   diag: (line) => call('diag:log', line),
 
   ask: (payload) => call('llm:answer', payload),

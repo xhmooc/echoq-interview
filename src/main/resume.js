@@ -1,6 +1,7 @@
-/* 简历解析：把 txt / md / docx / pdf 读成纯文本，填入「个人资料」。
+/* 简历 / 大纲解析：把 txt / md / docx / pdf 读成纯文本，填入「个人资料」。
  *
- * 不依赖第三方库：docx 用内置 zlib 解 zip，pdf 只提取能读出来的文本层。
+ * docx 用内置 zlib 解 zip；pdf 交给 pdfjs-dist 解析字体编码与 ToUnicode 映射，
+ * 才能正确读出中文 PDF 的文字层。
  */
 const fs = require('fs');
 const path = require('path');
@@ -98,101 +99,34 @@ function parseDocx(buffer) {
 
 /* ---------- pdf ---------- */
 
-function decodePdfHex(raw) {
-  const hex = raw.replace(/\s+/g, '');
-  if (hex.length < 2) return '';
-  const bytes = [];
-  for (let i = 0; i + 1 < hex.length; i += 2) {
-    bytes.push(parseInt(hex.slice(i, i + 2), 16));
-  }
-  // 只处理单字节可见字符，CID 编码的中文无法可靠还原，交给可读性校验兜底
-  if (bytes.some((byte) => byte < 32 || byte > 126)) return '';
-  return String.fromCharCode(...bytes);
-}
+let pdfjsLib = null;
 
-function decodePdfString(raw) {
-  return raw
-    .replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (match, code) => {
-      switch (code) {
-        case 'n': return '\n';
-        case 'r': return '\r';
-        case 't': return '\t';
-        case 'b': return '\b';
-        case 'f': return '\f';
-        case '(': return '(';
-        case ')': return ')';
-        case '\\': return '\\';
-        default: return String.fromCharCode(parseInt(code, 8));
-      }
-    })
-    .replace(/[\r\n]+/g, ' ');
-}
-
-function pdfContentToText(content) {
-  let out = '';
-  let pending = '';
-  const token = /\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|\bTJ\b|\bTj\b|\bTd\b|\bTD\b|\bT\*\b|\bET\b/g;
-  let match;
-
-  while ((match = token.exec(content)) !== null) {
-    const value = match[0];
-    if (value.startsWith('(')) {
-      pending += decodePdfString(value.slice(1, -1));
-    } else if (value.startsWith('<')) {
-      pending += decodePdfHex(value.slice(1, -1));
-    } else if (value === 'TJ' || value === 'Tj') {
-      out += pending;
-      pending = '';
-    } else {
-      out += `${pending}\n`;
-      pending = '';
-    }
-  }
-
-  return out;
-}
-
-function extractPdfText(buffer) {
-  const parts = [];
-  const marker = Buffer.from('stream');
-  const endMarker = Buffer.from('endstream');
-  let cursor = 0;
-
-  while (cursor < buffer.length) {
-    const index = buffer.indexOf(marker, cursor);
-    if (index === -1) break;
-
-    let start = index + marker.length;
-    if (buffer[start] === 0x0d) start += 1;
-    if (buffer[start] === 0x0a) start += 1;
-    const end = buffer.indexOf(endMarker, start);
-    if (end === -1) break;
-
-    const data = buffer.slice(start, end);
-    let decoded = null;
+function loadPdfjs() {
+  if (!pdfjsLib) {
+    // pdfjs 只在真正解析 PDF 时加载，避免拖慢应用启动；
+    // 这里只提取文字、不渲染页面，加载时关于可选依赖 canvas 的告警直接忽略。
+    const log = console.log;
+    const warn = console.warn;
+    console.log = () => {};
+    console.warn = () => {};
     try {
-      decoded = zlib.inflateSync(data);
-    } catch (err) {
-      try {
-        decoded = zlib.inflateRawSync(data);
-      } catch (err2) {
-        decoded = null;
-      }
+      pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
+    } finally {
+      console.log = log;
+      console.warn = warn;
     }
-
-    if (decoded) {
-      const text = pdfContentToText(decoded.toString('latin1'));
-      if (text.trim()) parts.push(text);
-    } else if (data.includes('BT')) {
-      // 少数 PDF 的正文流没有压缩
-      const text = pdfContentToText(data.toString('latin1'));
-      if (text.trim()) parts.push(text);
-    }
-
-    cursor = end + endMarker.length;
   }
+  return pdfjsLib;
+}
 
-  return parts.join('\n');
+function pdfItemsToText(items) {
+  let out = '';
+  for (const item of items) {
+    if (!item || typeof item.str !== 'string') continue;
+    out += item.str;
+    if (item.hasEOL) out += '\n';
+  }
+  return out;
 }
 
 function looksReadable(text) {
@@ -202,12 +136,63 @@ function looksReadable(text) {
   return good / chars.length >= 0.55;
 }
 
-function parsePdf(buffer) {
-  const text = normalizeText(extractPdfText(buffer));
+async function extractPdfText(buffer) {
+  const pdfjs = loadPdfjs();
+  const root = path.dirname(require.resolve('pdfjs-dist/package.json'));
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    cMapUrl: path.join(root, 'cmaps') + path.sep,
+    cMapPacked: true,
+    standardFontDataUrl: path.join(root, 'standard_fonts') + path.sep,
+    useWorkerFetch: false,
+    isEvalSupported: false,
+    disableFontFace: true,
+    verbosity: 0,
+  });
+
+  let doc;
+  try {
+    doc = await task.promise;
+  } catch (err) {
+    if (err && err.name === 'PasswordException') {
+      throw new Error('这份 PDF 设置了密码，请先取消密码保护后再上传');
+    }
+    throw new Error('这份 PDF 无法打开（文件可能损坏），请换一份文件或直接粘贴文字');
+  }
+
+  try {
+    const parts = [];
+    let total = 0;
+    for (let pageNo = 1; pageNo <= doc.numPages; pageNo += 1) {
+      const page = await doc.getPage(pageNo);
+      const content = await page.getTextContent();
+      const text = normalizeText(pdfItemsToText(content.items));
+      if (text) {
+        parts.push(text);
+        total += text.length;
+      }
+      if (total >= MAX_CHARS) break;
+    }
+    return parts.join('\n');
+  } finally {
+    await doc.destroy().catch(() => {});
+  }
+}
+
+async function parsePdf(buffer) {
+  const text = normalizeText(await extractPdfText(buffer));
   if (!looksReadable(text)) {
-    throw new Error('这份 PDF 的文字层读不出来（可能是扫描件或特殊字体），请改用 Word（.docx），或直接把简历文字粘贴到下面。');
+    const err = new Error('这份 PDF 没有可提取的文字层（可能是扫描件），需要本地 OCR 识别。');
+    err.code = 'PDF_NEEDS_OCR';
+    throw err;
   }
   return text;
+}
+
+function finalizeText(text) {
+  const clean = normalizeText(text);
+  if (clean.length < 20) throw new Error('没有从文件里读取出有效文字，请换一份文件或直接粘贴');
+  return clean.slice(0, MAX_CHARS);
 }
 
 /* ---------- 入口 ---------- */
@@ -225,16 +210,14 @@ async function parseFile(file) {
   } else if (ext === '.docx') {
     text = parseDocx(buffer);
   } else if (ext === '.pdf') {
-    text = parsePdf(buffer);
+    text = await parsePdf(buffer);
   } else if (ext === '.doc') {
     throw new Error('旧版 .doc 暂不支持，请另存为 .docx 或 .pdf 后再上传');
   } else {
     throw new Error(`不支持的文件类型：${ext || '未知'}，请上传 txt / md / docx / pdf`);
   }
 
-  const clean = normalizeText(text);
-  if (clean.length < 20) throw new Error('没有从文件里读取出有效文字，请换一份文件或直接粘贴');
-  return clean.slice(0, MAX_CHARS);
+  return finalizeText(text);
 }
 
-module.exports = { parseFile };
+module.exports = { parseFile, finalizeText, MAX_CHARS };

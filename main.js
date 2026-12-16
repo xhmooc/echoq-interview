@@ -19,6 +19,7 @@ const asr = require('./src/main/asr');
 const hardware = require('./src/main/hardware');
 const llm = require('./src/main/llm');
 const resume = require('./src/main/resume');
+const pdfOcr = require('./src/main/pdf-ocr');
 const auth = require('./src/main/auth');
 const cloud = require('./src/main/cloud');
 const orders = require('./src/main/orders');
@@ -1362,7 +1363,33 @@ handleIpc('diag:log', (event, line) => {
   return true;
 });
 
-handleIpc('resume:pick', async () => {
+async function pickPdfOcrEngine(notify) {
+  if (indra.isReady()) return 'indra';
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    title: '扫描版 PDF 需要本地识别',
+    message: '这份 PDF 没有可复制的文字（可能是扫描件）。',
+    detail: '可以用本地 OCR 识别页面内容。首次使用需要下载 Indra 识别模型（约 30 MB），识别过程只在本机进行。',
+    buttons: ['下载模型并识别', '用系统 OCR 识别', '取消'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 2) return '';
+  if (response === 1) return 'windows';
+
+  notify({ stage: 'model', text: '正在准备本地识别模型…' });
+  await indra.prepare((progress) => {
+    if (progress && progress.stage === 'downloading') {
+      notify({ stage: 'model', text: `正在下载识别模型 ${progress.index}/${progress.total}：${progress.file}` });
+    } else if (progress && progress.stage === 'ready') {
+      notify({ stage: 'model', text: '识别模型已就绪，开始识别 PDF…' });
+    }
+  });
+  return 'indra';
+}
+
+handleIpc('resume:pick', async (event) => {
   const result = await dialog.showOpenDialog(win, {
     title: '选择简历文件',
     properties: ['openFile'],
@@ -1374,11 +1401,30 @@ handleIpc('resume:pick', async () => {
   if (result.canceled || !result.filePaths.length) return { canceled: true };
 
   const file = result.filePaths[0];
+  const notify = (payload) => {
+    if (!event.sender.isDestroyed()) event.sender.send('resume:progress', payload);
+  };
+
   try {
     const text = await resume.parseFile(file);
     return { ok: true, name: path.basename(file), text };
   } catch (err) {
-    return { ok: false, error: err.message };
+    if (!err || err.code !== 'PDF_NEEDS_OCR') {
+      return { ok: false, error: err.message };
+    }
+    try {
+      const engine = await pickPdfOcrEngine(notify);
+      if (!engine) return { canceled: true };
+      const ocr = await pdfOcr.recognize(file, {
+        engine,
+        maxChars: resume.MAX_CHARS,
+        onProgress: notify,
+      });
+      const text = resume.finalizeText(ocr.text);
+      return { ok: true, name: path.basename(file), text, ocr: engine };
+    } catch (ocrErr) {
+      return { ok: false, error: (ocrErr && ocrErr.message) || '扫描版 PDF 识别失败' };
+    }
   }
 });
 
