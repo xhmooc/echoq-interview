@@ -210,8 +210,6 @@ website/                 官网与账号页（静态）
 tools/check-asr.js       命令行自检：wav → 转写 → 回答
 ```
 
-服务端（账号、计时计费、官方中转、云端 ASR 与管理后台）不开源，不在本仓库内；客户端通过官方接口访问。
-
 本地识别链路：由内置 `llama-server.exe` 完成，整段 WAV 通过 `/v1/chat/completions` 的 `input_audio` 转写。
 
 工具与运行文件来源：
